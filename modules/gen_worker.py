@@ -76,6 +76,14 @@ def make_control(base: Image.Image, mask: Image.Image, color: int = 128) -> tupl
     return Image.fromarray(b), Image.fromarray((m * 255).astype(np.uint8))
 
 
+def _variant_path(path: str, index: int) -> str:
+    """给第 index 个候选生成独立输出路径，第 0 个沿用原路径保持兼容。"""
+    if index == 0:
+        return path
+    stem, ext = os.path.splitext(path)
+    return f"{stem}_{index}{ext}"
+
+
 def run(job: dict) -> dict:
     from diffusers.utils import logging as dlog
 
@@ -102,6 +110,8 @@ def run(job: dict) -> dict:
     if ip_ready:
         pipe.set_ip_adapter_scale(float(job.get("ip_scale", 0.6)))
 
+    import torch
+
     kwargs = dict(
         prompt=job["prompt"],
         negative_prompt=job.get("negative") or NEGATIVE,
@@ -111,30 +121,41 @@ def run(job: dict) -> dict:
         guidance_scale=float(job.get("guidance", 6.5)),
         # strength 越低越贴着原图结构改，越高越放任模型重画
         strength=float(job.get("strength", 1.0)),
-        generator=__import__("torch").manual_seed(int(job.get("seed", 1234))),
     )
     ref_path = job.get("ref")
     if ip_ready and ref_path and os.path.exists(ref_path):
         kwargs["ip_adapter_image"] = Image.open(ref_path).convert("RGB")
 
-    gen = pipe(**kwargs).images[0]
-
-    # 回贴：生成图放大回原尺寸，只按 mask 混合，mask 外 100% 用原图像素
-    gen_full = gen.resize((src_w, src_h), Image.LANCZOS)
+    # 一次加载模型跑多个种子，避免重复加载（每次加载约 20 秒）。
+    seeds = job.get("seeds") or [job.get("seed", 1234)]
+    seeds = [int(s) for s in seeds][: int(job.get("max_variants", 4))] or [1234]
     m = mask.filter(ImageFilter.GaussianBlur(2.0))
     alpha = np.asarray(m).astype(np.float32) / 255.0
     alpha = np.clip((alpha - 0.08) / 0.84, 0, 1)[..., None]
-    out = np.asarray(gen_full).astype(np.float32) * alpha + np.asarray(base).astype(np.float32) * (1 - alpha)
-    out_img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
-    out_img.save(job["out"])
 
-    # 顺手存一份"未经回贴的纯生成图"，方便对比模型到底画了什么
-    if job.get("dump_raw"):
-        gen_full.save(job["dump_raw"])
+    outs: list[str] = []
+    raws: list[str] = []
+    for i, seed in enumerate(seeds):
+        kwargs["generator"] = torch.manual_seed(seed)
+        gen = pipe(**kwargs).images[0]
+        # 回贴：生成图放大回原尺寸，只按 mask 混合，mask 外 100% 用原图像素
+        gen_full = gen.resize((src_w, src_h), Image.LANCZOS)
+        out = np.asarray(gen_full).astype(np.float32) * alpha + np.asarray(base).astype(np.float32) * (1 - alpha)
+        out_img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+        out_path = _variant_path(job["out"], i)
+        out_img.save(out_path)
+        outs.append(out_path)
+        if job.get("dump_raw"):
+            raw_path = _variant_path(job["dump_raw"], i)
+            gen_full.save(raw_path)
+            raws.append(raw_path)
 
     return {
         "ok": True,
-        "out": job["out"],
+        "out": outs[0],
+        "outs": outs,
+        "raws": raws,
+        "seeds": seeds,
         "gen_size": [gen_w, gen_h],
         "ip_adapter": ip_ready,
         "elapsed": round(time.time() - t0, 2),

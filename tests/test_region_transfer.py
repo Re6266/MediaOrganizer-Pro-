@@ -19,6 +19,7 @@ from modules.region_transfer import (
     apply_all,
     apply_tone,
     is_available,
+    recolor_from_sources,
     replace_background,
     segment_masks,
     transfer_region_color,
@@ -211,6 +212,78 @@ class TestApplyAll(unittest.TestCase):
         out, info = apply_all(base)
         self.assertEqual(info["steps"], [])
         self.assertLess(float(np.abs(out.astype(int) - base.astype(int)).mean()), 0.01)
+
+
+class TestRecolorFromSources(unittest.TestCase):
+    """一句话改色的执行入口：按请求依次染色，单个区域失败不影响其他区域。"""
+
+    def _synthetic(self):
+        base = np.full((64, 64, 3), (150, 170, 200), np.uint8)  # 肤色
+        base[0:20, :] = (40, 40, 40)                              # 头发（近黑）
+        ref = base.copy()
+        ref[0:20, :] = (30, 30, 200)                              # 红发
+        hair = np.zeros((64, 64), np.float32)
+        hair[0:20, :] = 1
+        return base, ref, hair
+
+    def test_only_target_region_changes(self):
+        base, ref, hair = self._synthetic()
+        out, reports = recolor_from_sources(
+            base, [("hair", ref, 1.0)],
+            base_masks={"hair": hair}, ref_masks=[{"hair": hair}],
+        )
+        self.assertFalse(reports[0].get("error"), reports[0])
+        # 头发区被染红：红通道明显升高
+        self.assertGreater(int(out[0:20, :, 2].mean()), 120, "头发区没有被染成参考的红色")
+        # 头发区以外一个像素都不能动
+        self.assertEqual(float(np.abs(out[20:].astype(int) - base[20:].astype(int)).max()), 0.0)
+
+    def test_one_failing_region_does_not_block_others(self):
+        base, ref, hair = self._synthetic()
+        no_clothes = np.zeros((64, 64), np.float32)
+        out, reports = recolor_from_sources(
+            base, [("hair", ref, 1.0), ("clothes", ref, 1.0)],
+            base_masks={"hair": hair, "clothes": no_clothes},
+            ref_masks=[{"hair": hair}, {"hair": hair, "clothes": no_clothes}],
+        )
+        self.assertFalse(reports[0].get("error"), reports[0])
+        self.assertIn("衣服", reports[1].get("error", ""), "失败原因要如实写进报告")
+        # 第一步的染发结果要保住，不能因为第二步失败而丢掉
+        self.assertGreater(int(out[0:20, :, 2].mean()), 120)
+
+    def test_empty_requests_returns_same_pixels(self):
+        base, _, _ = self._synthetic()
+        out, reports = recolor_from_sources(base, [], base_masks={"hair": np.zeros((64, 64), np.float32)})
+        self.assertEqual(reports, [])
+        self.assertEqual(float(np.abs(out.astype(int) - base.astype(int)).max()), 0.0)
+
+    def test_parser_output_feeds_the_request_list(self):
+        """解析结果直接能变成改色请求：区域、来源、默认强度三者对得上。"""
+        from modules.command_parser import parse_command
+        labels = ["1_底图.jpg", "2_红发.jpg", "3_暖光.jpg"]
+        cmd = parse_command("照片1做底图，头发用照片2的颜色，淡一点", labels)
+        requests = [
+            (region, source, 0.75 if strength is None else strength)
+            for region, source, strength in (
+                ("hair", cmd.hair_source, cmd.hair_strength),
+                ("clothes", cmd.clothes_source, cmd.clothes_strength),
+            )
+            if source
+        ]
+        self.assertEqual(requests, [("hair", "2_红发.jpg", 0.35)])
+
+    def test_real_photo_hair_recolor_leaves_face_alone(self):
+        if P_BASE is None:
+            self.skipTest("测试照片不存在，跳过")
+        base, base_masks = load("base")
+        ref, ref_masks = load("ref")
+        out, reports = recolor_from_sources(
+            base, [("hair", ref, 0.75)],
+            base_masks=base_masks, ref_masks=[ref_masks],
+        )
+        self.assertFalse(reports[0].get("error"), reports[0])
+        self.assertGreater(region_diff(base, out, base_masks["hair"]), 1.0, "头发区没有变化")
+        self.assertLess(region_diff(base, out, base_masks["face_skin"]), 2.0, "脸被误染")
 
 
 if __name__ == "__main__":

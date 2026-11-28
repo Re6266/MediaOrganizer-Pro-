@@ -794,9 +794,12 @@ def apply_expression_transfer(
     if eye_strength is None:
         eye_strength = strength
     if mouth_strength is None:
-        # 照搬的语义就是"原样拷贝"：没显式给强度时默认 1.0，
-        # 否则会退回 0.6 的稀释效果（"只是笑大了一点"那个老问题）。
-        mouth_strength = 1.0 if fidelity_active else strength
+        # 没显式给强度时，嘴部一律默认 1.0 —— 同人与跨人必须一致。
+        # 曾经写成"照搬走 1.0，否则跟 expression_strength（默认 0.6）"，
+        # 结果同一句"用2的嘴"换成不同人的照片就自动淡了四成
+        # （实测牙齿亮度 L* 205 → 182），被当成"像素融合的物理上限"记了很久。
+        # "淡"是强度 0.6 稀释出来的，不是融合算法压的。
+        mouth_strength = 1.0
 
     lip_polygon = None
     lip_ctrl = None

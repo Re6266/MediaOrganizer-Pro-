@@ -100,6 +100,8 @@ SYSTEM_PROMPT = """你是照片合成助手。用户会给出一句中文指令�
   "lighting_strength": 0到1的小数，没说强度就填 null,
   "eye_strength": 0到1的小数或 null,
   "mouth_strength": 0到1的小数或 null,
+  "hair_source": "头发颜色参考文件名，或 null",
+  "clothes_source": "衣服颜色参考文件名，或 null",
   "blend_mode": "auto 或 alpha 或 poisson 或 multiband 或 fidelity",
   "warp_strength": 0到1的小数,
   "reason": "一句话说明你的选择理由"
@@ -111,6 +113,8 @@ SYSTEM_PROMPT = """你是照片合成助手。用户会给出一句中文指令�
 4. 用户没提嘴型变形时 warp_strength 填 0。
 5. 用户只说"要某张的嘴/表情"、没说强度时，blend_mode 填 "auto"（同一张脸会自动走照搬），不要填 alpha。
 6. 只做组内局部融合，不要承诺换脸、改变姿态或重打光。
+7. 用户说"头发/衣服用某张的颜色"时，把那张填进 hair_source / clothes_source。
+   "换发型、换衣服款式"属于生成式重绘，本接口做不到，这两个字段填 null。
 """
 
 
@@ -173,6 +177,191 @@ def _as_float_or_none(value: Any) -> float | None:
         return round(min(1.0, max(0.0, float(value))), 2)
     except (TypeError, ValueError):
         return None
+
+
+# 用户在说"造型"而不是"颜色"
+_GENERATIVE_PAT = re.compile(r"发型|刘海|烫发|剪发|卷发|直发|短发|长发|发造型|衣服款式|换套衣服|换身衣服|穿搭")
+# 用户确实在说颜色
+_COLOUR_PAT = re.compile(r"颜色|发色|衣色|染色|染成|色一样|一个色|换个颜色")
+
+
+def _guard_generative_request(command: str, img: ComposeCommand) -> None:
+    """换发型/换衣服款式是生成式重绘的事，一句话合成只支持"取颜色"。
+
+    模型偶尔会把"发型用2的"也填进 hair_source（DeepSeek 实测就出现过），
+    那会静默变成"把头发染成照片2的发色"——和用户想要的完全不是一回事。
+    宁可报错回退到规则层，也不带着错参数出图。
+    """
+    if not (img.hair_source or img.clothes_source):
+        return
+    if _GENERATIVE_PAT.search(command) and not _COLOUR_PAT.search(command):
+        raise LLMError(
+            "换发型、换衣服款式属于生成式重绘，一句话合成只支持取颜色。"
+            "请到下方「生成式重绘」里操作"
+        )
+
+
+VISION_MODEL = "deepseek-flash"  # V4.1-Flash，原生支持图片理解
+VISION_MAX_SIDE = 1024  # 图片最长边压到这个尺寸：够看清发型，又省 token
+_VISION_TIMEOUT = 90
+
+
+def _image_to_data_uri(image_bgr, max_side: int = VISION_MAX_SIDE) -> str:
+    """把 BGR numpy 图压成 JPEG data URI。
+
+    不落盘、不改原图；最长边限制在 max_side，避免大图吃满 token。
+    """
+    import base64
+
+    import cv2
+
+    h, w = image_bgr.shape[:2]
+    long_side = max(h, w)
+    img = image_bgr
+    if long_side > max_side:
+        scale = max_side / float(long_side)
+        img = cv2.resize(img, (max(1, int(w * scale)), max(1, int(h * scale))),
+                         interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+    if not ok:
+        raise LLMError("图片编码失败，无法发送给视觉模型")
+    return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+
+
+def _vision_request(messages: list[dict[str, Any]], max_tokens: int = 1000) -> str:
+    """调用视觉模型，返回文本。失败一律抛 LLMError 由上层降级。"""
+    api_key, _ = get_config()
+    if not api_key:
+        raise LLMError("未配置 DEEPSEEK_API_KEY")
+    payload = {
+        "model": VISION_MODEL,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": 0.2,
+        "stream": False,
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    try:
+        response = requests.post(
+            API_URL, json=payload, headers=headers, timeout=_VISION_TIMEOUT
+        )
+    except requests.RequestException as exc:
+        raise LLMError(f"连接视觉模型失败：{exc}") from exc
+    if response.status_code != 200:
+        detail = ""
+        try:
+            detail = response.json().get("error", {}).get("message", "")
+        except ValueError:
+            detail = response.text[:160]
+        raise LLMError(f"视觉模型返回 {response.status_code}：{detail}")
+    try:
+        content = response.json()["choices"][0]["message"].get("content", "")
+    except (ValueError, KeyError, IndexError) as exc:
+        raise LLMError(f"视觉模型响应格式异常：{exc}") from exc
+    if not content or not str(content).strip():
+        raise LLMError("视觉模型没有返回内容（可能推理 token 不足）")
+    return str(content).strip()
+
+
+_VISION_HAIR_SYSTEM = """你是人像发型分析师。看图片描述这个人的发型，只输出 JSON，不要解释文字：
+{
+  "length": "短发/齐肩/中长/长发 之一",
+  "color": "黑/深棕/棕/浅棕/金/红/灰/白 之一",
+  "texture": "直发/微卷/卷发 之一",
+  "part": "中分/左分/右分/无明确分缝 之一",
+  "bangs": "有刘海/无刘海 之一",
+  "prompt": "把以上特征翻译成一句英文 SD prompt，只描述头发，例如 short bob hair, black, straight, no bangs",
+  "reason": "一句话说明判断依据"
+}
+只描述头发，不要描述脸、衣服、背景。判断不确定时选最接近的一项，不要填 null。"""
+
+
+def describe_hairstyle(image_bgr, hint: str = "") -> dict[str, Any]:
+    """看一张人像图，返回发型特征字典 + 英文 prompt。失败抛 LLMError。"""
+    uri = _image_to_data_uri(image_bgr)
+    user_text = "请描述图中人物的发型并输出 JSON。"
+    if hint:
+        user_text += f"\n用户补充：{hint.strip()[:120]}"
+    content = _vision_request([
+        {"role": "system", "content": _VISION_HAIR_SYSTEM},
+        {"role": "user", "content": [
+            {"type": "text", "text": user_text},
+            {"type": "image_url", "image_url": {"url": uri}},
+        ]},
+    ])
+    data = _extract_json(content)
+    allowed = {
+        "length": ("短发", "齐肩", "中长", "长发"),
+        "texture": ("直发", "微卷", "卷发"),
+        "part": ("中分", "左分", "右分", "无明确分缝"),
+        "bangs": ("有刘海", "无刘海"),
+    }
+    for key, choices in allowed.items():
+        val = str(data.get(key, "")).strip()
+        if val not in choices:
+            data[key] = choices[0]
+    prompt = str(data.get("prompt", "")).strip()[:300]
+    if not prompt:
+        raise LLMError("视觉模型没有给出英文 prompt")
+    data["prompt"] = prompt
+    data["reason"] = str(data.get("reason", ""))[:120]
+    return data
+
+
+_VISION_RANK_SYSTEM = """你是图片相似度评审。用户想让参考图的发型迁移到目标图。
+我会给你 1 张参考图和 N 张候选结果图。请按以下标准给每张候选打分（0-100）并排序：
+1. 发型像不像参考图（长短、颜色、直卷最重要，占 60%）
+2. 脸是否还是目标图本人（占 25%）
+3. 衣服和背景是否基本没变（占 15%）
+只输出 JSON：{"rank": [{"index": 从0开始的候选序号, "score": 0到100整数, "reason": "一句话理由"}], "summary": "一句话总结"}
+index 必须覆盖全部候选，不能漏。不要输出解释文字。"""
+
+
+def rank_candidates(reference_bgr, target_bgr, candidates: list) -> list[dict[str, Any]]:
+    """看参考图+底图+候选图，返回按 index 排好序的打分列表。失败抛 LLMError。"""
+    if not candidates:
+        raise LLMError("没有候选图片可供评分")
+    ref_uri = _image_to_data_uri(reference_bgr)
+    tgt_uri = _image_to_data_uri(target_bgr)
+    content_parts: list[dict[str, Any]] = [
+        {"type": "text", "text": "第1张是发型参考图，第2张是目标底图，后面是候选结果图（候选序号从0开始）。"},
+        {"type": "image_url", "image_url": {"url": ref_uri}},
+        {"type": "image_url", "image_url": {"url": tgt_uri}},
+    ]
+    for i, cand in enumerate(candidates):
+        content_parts.append({"type": "text", "text": f"候选 {i}："})
+        content_parts.append({"type": "image_url", "image_url": {"url": _image_to_data_uri(cand)}})
+    content_parts.append({"type": "text", "text": f"请给全部 {len(candidates)} 张候选打分并输出 JSON。"})
+    # 排序要同时看多张图，推理 token 消耗远高于单图描述（实测 1500 会被截空）。
+    content = _vision_request([
+        {"role": "system", "content": _VISION_RANK_SYSTEM},
+        {"role": "user", "content": content_parts},
+    ], max_tokens=2500)
+    data = _extract_json(content)
+    raw_rank = data.get("rank")
+    if not isinstance(raw_rank, list):
+        raise LLMError("视觉模型没有给出排序列表")
+    rank: list[dict[str, Any]] = []
+    for item in raw_rank:
+        if not isinstance(item, dict):
+            continue
+        try:
+            idx = int(item.get("index"))
+            score = int(item.get("score"))
+        except (TypeError, ValueError):
+            continue
+        if 0 <= idx < len(candidates) and 0 <= score <= 100:
+            rank.append({"index": idx, "score": score,
+                         "reason": str(item.get("reason", ""))[:80]})
+    seen = {r["index"] for r in rank}
+    for i in range(len(candidates)):
+        if i not in seen:
+            rank.append({"index": i, "score": 0, "reason": "模型未评分"})
+    rank.sort(key=lambda r: r["score"], reverse=True)
+    return rank
 
 
 def parse_with_llm(
@@ -256,9 +445,12 @@ def parse_with_llm(
             else "auto"
         ),
         warp_strength=_as_float(data.get("warp_strength", 0.0), 0.0),
+        hair_source=_resolve_name(data.get("hair_source"), labels),
+        clothes_source=_resolve_name(data.get("clothes_source"), labels),
         auto_fix=True,
         reason=str(data.get("reason", ""))[:120],
         confidence=1.0,
         source="deepseek",
     )
+    _guard_generative_request(command, img)
     return img

@@ -31,6 +31,12 @@ class ComposeCommand:
     # 不是就走稳妥泊松。这样"用2的嘴"这类指令不会默认被 alpha 稀释成"笑大了一点"。
     blend_mode: str = "auto"
     warp_strength: float = 0.0
+    # 区域改色的颜色来源（第 8 节的能力，一句话也能触发）：
+    # "头发用照片2的颜色" → hair_source=照片2。只管颜色，不管造型。
+    hair_source: str | None = None
+    clothes_source: str | None = None
+    hair_strength: float | None = None
+    clothes_strength: float | None = None
     auto_fix: bool = True
     reason: str = ""
     confidence: float = 0.0
@@ -60,6 +66,37 @@ _NEG_STRONG_PAT = re.compile(
 )
 # 用户明确点名眼睛（"眼睛用2的"）时要真的动眼睛，不能被"默认不动眼"吃掉
 _EYE_PAT = re.compile(r"眼睛|眼神|眼部|眼眶")
+# 区域角色：头发/衣服"颜色"的来源照片。刻意不收"发型/款式/造型"——
+# 那是生成式重绘（第 8.2 节）的事，被当成改色会静默做错。
+_HAIR_PAT = re.compile(r"头发|发色|发丝")
+_CLOTHES_PAT = re.compile(r"衣服|服装|衣着|衣色|上衣|外套")
+# 全部角色的模式表。主角色在前（决定 last_role 的归属），区域角色在后。
+_ROLE_PATTERNS = {
+    "lighting": _LIGHT_PAT,
+    "expression": _EXPR_PAT,
+    "base": _BASE_PAT,
+    "hair": _HAIR_PAT,
+    "clothes": _CLOTHES_PAT,
+}
+_REGION_ROLES = ("hair", "clothes")
+_REGION_LABELS = {"hair": "头发", "clothes": "衣服"}
+# "把第1张的头发改成第2张的发色"：颜色来源在动词之后，被改的那张才是底图。
+# 就近往前取会拿到被改的那张，所以这两个句式要单独认。
+_CHANGE_TO_PAT = re.compile(r"改成|换成|变成|染成|改为|调成|弄成")
+# "给第1张的衣服换个颜色，参考第3张"：紧跟"给/把/替"的编号属于被改的那张，
+# 本句并没有说颜色从哪来，不能把它当成来源。
+_REGION_TARGET_ONLY = re.compile(r"^\s*(?:给|把|替)")
+# "让第1张的头发跟第2张一个颜色"：来源在"跟/像/参考"后面，被改的那张在前面
+_FOLLOW_SOURCE_PAT = re.compile(r"(?:跟|像|照着|照|参照|参考|同)\s*(?:照片|图|第)?\s*([1-8])")
+_REGION_TARGET_GIVEN_PAT = re.compile(
+    r"(?:让|给|把|替|帮)\s*(?:照片|图|第)?\s*([1-8])\s*(?:张|号)?\s*的\s*"
+    r"(?:头发|发色|衣服|服装|衣着|上衣|外套)"
+)
+_REGION_TARGET_PAT = re.compile(
+    r"(?:照片|图|第)?\s*([1-8])\s*(?:张|号)?\s*的\s*"
+    r"(?:头发|发色|衣服|服装|衣着|上衣|外套)[^，,。；;、\s]*?"
+    r"(?:改成|换成|变成|染成|改为|调成|换个颜色|换个色|换颜色|换色|染色|染个颜色|染个色)"
+)
 # 把 X 放到 N 上 / 以 N 为底 —— 这类句式里 N 就是底图
 _TARGET_TO_PAT = re.compile(
     r"(?:到|在)\s*(?:照片|图|第)?\s*([1-8])\s*(?:张|号)?\s*(?:上|身上|脸上)"
@@ -78,6 +115,7 @@ _STRENGTH_HINT_PAT = re.compile(
 # 角色词表（长词在前），供倒装句"嘴部2"/"光照3"/"背景1"取编号时复用
 _ROLE_WORDS = (
     r"底图|底片|底版|底照|表情|光线|笑容|笑脸|大笑|嘴部|嘴巴|眼睛|眼神|光照|亮度|滤镜|调色|背景|"
+    r"头发|发色|衣服|服装|衣着|衣色|上衣|外套|"
     r"色调|嘴|唇|光|笑|底|脸"
 )
 
@@ -236,12 +274,9 @@ def _ordinals_in(chunk: str, labels: list[str]) -> list[int]:
 def _roles_of(chunk: str) -> list[str]:
     """判断一小句里的全部角色（"图2的笑容放到图1上"同时含表情和底图）。"""
     roles = []
-    if _LIGHT_PAT.search(chunk):
-        roles.append("lighting")
-    if _EXPR_PAT.search(chunk):
-        roles.append("expression")
-    if _BASE_PAT.search(chunk):
-        roles.append("base")
+    for role, pattern in _ROLE_PATTERNS.items():
+        if pattern.search(chunk):
+            roles.append(role)
     return roles
 
 
@@ -251,15 +286,42 @@ def _role_of(chunk: str) -> str | None:
     return roles[0] if roles else None
 
 
+def _region_source_is_implicit(chunk: str) -> bool:
+    """区域改色这一小句里，有没有"明确的来源标记"。
+
+    有标记 = "改成/染成 + 编号"（来源在动词后）或 "跟/像/参考 + 编号"（来源在介词后）。
+    都没有时只能按"就近往前取"猜。小句里只有一个编号时猜得准；
+    一旦出现两个编号（"我觉得第一张要是头发弄成第三张那个配色"），
+    第一个往往是被改的那张 —— 与其自信地猜错，不如如实说拿不准。
+    """
+    change = _CHANGE_TO_PAT.search(chunk)
+    if change and re.search(r"[1-8]", chunk[change.end():]):
+        return False
+    if _FOLLOW_SOURCE_PAT.search(chunk):
+        return False
+    return True
+
+
 def _role_segment(chunk: str, role: str) -> str:
     """切出角色词附近的片段，供一句多角色时就近配对编号。
 
     "图2的笑容放到图1上"：表情词"笑容"前面是"图2"，底图词"放到图1上"自带编号1。
     """
-    pattern = {"lighting": _LIGHT_PAT, "expression": _EXPR_PAT, "base": _BASE_PAT}[role]
+    pattern = _ROLE_PATTERNS[role]
     match = pattern.search(chunk)
     if not match:
         return chunk
+    if role in _REGION_ROLES:
+        # "把第1张的头发改成第2张的发色"：颜色来源在"改成"之后。
+        change = _CHANGE_TO_PAT.search(chunk)
+        if change and re.search(r"[1-8]", chunk[change.end():]):
+            return chunk[change.end():]
+        follow = _FOLLOW_SOURCE_PAT.search(chunk)
+        if follow:
+            return chunk[follow.start():]
+        if _REGION_TARGET_ONLY.match(chunk):
+            # "给第1张的衣服换个颜色"：编号属于被改的那张，本句没有颜色来源
+            return match.group()
     segment = match.group()
     if re.search(r"[1-8一二三四五六七八]", segment):
         return segment
@@ -287,8 +349,11 @@ def parse_command(text: str, labels: list[str]) -> ComposeCommand:
 
     # 先给每个含角色的小句分配照片编号；一句多编号时按顺序对应多个角色。
     assignments: dict[str, str] = {}
-    role_chunks: dict[str, str] = {"base": "", "expression": "", "lighting": ""}
+    role_chunks: dict[str, str] = {
+        "base": "", "expression": "", "lighting": "", "hair": "", "clothes": "",
+    }
     pending_roles: list[str] = []  # 有角色词但本句没编号，留给下一句数字补
+    ambiguous_roles: list[str] = []  # 改色来源拿不准（一小句里两个编号又没有来源标记）
     strength_hint = _STRENGTH_HINT_PAT
     last_role: str | None = None
 
@@ -307,6 +372,21 @@ def parse_command(text: str, labels: list[str]) -> ComposeCommand:
                     # 就近片段取不到编号时（文件名被剥成占位符），按角色出现顺序
                     # 依次取本句的编号，而不是所有角色都抢第一个。
                     role_pos = roles.index(role)
+                    if (role in _REGION_ROLES and len(ordinals) >= 2
+                            and _region_source_is_implicit(plain_chunk)):
+                        # "我觉得第一张要是头发弄成第三张那个配色"：两个编号、没有
+                        # 来源标记，就近取大概率拿到被改的那张。不猜，交给兜底。
+                        ambiguous_roles.append(role)
+                        continue
+                    if (
+                        role in _REGION_ROLES
+                        and not ordinals_for_role
+                        and _REGION_TARGET_ONLY.match(plain_chunk)
+                    ):
+                        # "给第1张的衣服换个颜色"：编号是被改的那张，不是颜色来源，
+                        # 留给后面的句子补（"…，参考第3张"）。
+                        pending_roles.append(role)
+                        continue
                     pick = (
                         ordinals_for_role[0] if ordinals_for_role
                         else ordinals[min(role_pos, len(ordinals) - 1)]
@@ -322,8 +402,12 @@ def parse_command(text: str, labels: list[str]) -> ComposeCommand:
 
     # 显式句式优先补齐缺口（不改动已经配对成功的角色）：
     #   放到 N 上 / 以 N 为底 → 底图；"1和2合一下" → 底图1 + 表情2
+    #   "把第1张的头发改成…" → 被改的第1张是底图
     if "base" not in assignments:
-        hit = _TARGET_TO_PAT.search(text) or _BASE_OF_PAT.search(text)
+        hit = (
+            _TARGET_TO_PAT.search(text) or _BASE_OF_PAT.search(text)
+            or _REGION_TARGET_PAT.search(text) or _REGION_TARGET_GIVEN_PAT.search(text)
+        )
         if hit:
             ordinal = int(hit.group(1))
             if 1 <= ordinal <= len(labels):
@@ -355,6 +439,8 @@ def parse_command(text: str, labels: list[str]) -> ComposeCommand:
     cmd.base = assignments.get("base")
     cmd.expression = assignments.get("expression")
     cmd.lighting = assignments.get("lighting")
+    cmd.hair_source = assignments.get("hair")
+    cmd.clothes_source = assignments.get("clothes")
 
     # 强度只从各自角色的分句取，不跨角色兜底
     cmd.expression_strength = _pick_strength(role_chunks["expression"])
@@ -372,6 +458,11 @@ def parse_command(text: str, labels: list[str]) -> ComposeCommand:
     if cmd.eye_strength is None:
         cmd.eye_strength = 0.0
 
+    # 区域改色强度：说了"淡一点/强烈一点"才落值，没说交给页面默认（0.75）。
+    for role, attr in (("hair", "hair_strength"), ("clothes", "clothes_strength")):
+        if assignments.get(role) and _STRENGTH_HINT_PAT.search(role_chunks[role]):
+            setattr(cmd, attr, _pick_strength(role_chunks[role], 0.75))
+
     # 算法与变形偏好
     if _MULTIBAND_PAT.search(text):
         cmd.blend_mode = "multiband"
@@ -382,8 +473,8 @@ def parse_command(text: str, labels: list[str]) -> ComposeCommand:
     if re.search(r"不要(自动)?修正|关闭质检|不质检", text):
         cmd.auto_fix = False
 
-    # 置信度
-    assigned_count = sum(1 for role in ("base", "expression", "lighting") if role in assignments)
+    # 置信度（区域角色与主角色同权重：能配对上照片就是解出来了）
+    assigned_count = sum(1 for role in assignments)
     score = 0.25 * assigned_count + (0.25 if global_ordinals else 0.0)
     if assigned_count:
         score += 0.2
@@ -393,6 +484,10 @@ def parse_command(text: str, labels: list[str]) -> ComposeCommand:
         score -= 0.15
     if _BASE_PAT.search(plain) and not cmd.base:
         score -= 0.1
+    if _HAIR_PAT.search(plain) and not cmd.hair_source:
+        score -= 0.1
+    if _CLOTHES_PAT.search(plain) and not cmd.clothes_source:
+        score -= 0.1
 
     cmd.confidence = round(max(0.0, min(1.0, score)), 2)
 
@@ -400,18 +495,15 @@ def parse_command(text: str, labels: list[str]) -> ComposeCommand:
     # 目的不是纠错，而是识别「可能解错」的情况，让上层转给 LLM 兜底，
     # 避免像之前"用2的嘴"那样静默执行错误结果。
     suspicion = []
-    mentioned_roles = {
-        role for role, pattern in (
-            ("base", _BASE_PAT), ("expression", _EXPR_PAT), ("lighting", _LIGHT_PAT)
-        ) if pattern.search(plain)
-    }
+    mentioned_roles = {role for role, pattern in _ROLE_PATTERNS.items() if pattern.search(plain)}
     # 0) 啥都没解析出来（无角色、无照片）却说了一句话 → 最该兜底的情况
     if (not assignments and not mentioned_roles
             and len(re.findall(r"[\u4e00-\u9fff]", text)) >= 4):
         suspicion.append("没有识别到任何合成角色或照片")
     # 1) 明确提到角色但没配对上照片
     for role, label in (
-        ("base", "底图"), ("expression", "表情"), ("lighting", "光线")
+        ("base", "底图"), ("expression", "表情"), ("lighting", "光线"),
+        *[(role, _REGION_LABELS[role]) for role in _REGION_ROLES],
     ):
         if role in mentioned_roles and not assignments.get(role):
             suspicion.append(f"提到{label}但没找到对应照片")
@@ -427,6 +519,11 @@ def parse_command(text: str, labels: list[str]) -> ComposeCommand:
     # 3) 句子较长却只认出一个角色 —— 可能漏掉了其他角色词
     if len(text) >= 18 and len(mentioned_roles) == 1 and len(global_ordinals) >= 2:
         suspicion.append("长句只识别到一个角色")
+
+    # 3.5) 改色来源拿不准：一小句里两个编号又没有来源标记，不硬猜
+    if ambiguous_roles:
+        names = "、".join(_REGION_LABELS[role] for role in ambiguous_roles)
+        suspicion.append(f"{names}的颜色来源拿不准（一句话里出现了多个编号）")
 
     # 4) 不认识的动词（用户可能在描述别的操作，规则层不该硬解）。
     #    先剔除算法词、强度词，避免"多频段"/"自然一点"被当成未知动词。
@@ -446,9 +543,14 @@ def parse_command(text: str, labels: list[str]) -> ComposeCommand:
 
     cmd.suspicious = bool(suspicion)
     cmd.suspicion_reason = "；".join(suspicion)
+    region_reason = "".join(
+        f"，{_REGION_LABELS[role]}颜色={getattr(cmd, f'{role}_source')}"
+        for role in _REGION_ROLES if getattr(cmd, f"{role}_source")
+    )
     cmd.reason = (
         f"本地规则识别：底图={cmd.base or '未指定'}，"
         f"表情={cmd.expression or '未指定'}，光线={cmd.lighting or '未指定'}"
+        f"{region_reason}"
     )
     return cmd
 

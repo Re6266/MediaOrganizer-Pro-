@@ -417,6 +417,39 @@ class TestAutoMode(unittest.TestCase):
             warnings = info.get("warnings") or []
             self.assertTrue(any("自动模式" in w for w in warnings), warnings)
 
+    def test_cross_person_defaults_to_full_mouth_strength(self):
+        """一句话合成没说强度时，跨人也必须是满强度。
+
+        回归背景：旧实现"照搬走 1.0，否则跟 expression_strength（默认 0.6）"，
+        同一句"用2的嘴"换成不同人的照片就自动淡了四成（牙齿亮度 L* 205→182）。
+        """
+        base = Path("C:/Users/RenXJ/Desktop/AI合成测试照片2/1_底图_正脸闭嘴.png")
+        other = Path("C:/Users/RenXJ/Desktop/AI合成测试照片2/4_不同人_露齿笑.png")
+        if not (base.exists() and other.exists()):
+            self.skipTest("跨人测试照片不存在，跳过")
+
+        def run(mouth):
+            result = compose_group(
+                base_path=str(base), expression_path=str(other),
+                blend_mode="auto", eye_strength=0.0, mouth_strength=mouth,
+                expression_strength=0.6, auto_fix=False, save=False,
+            )
+            info = result.get("expression_info", {})
+            self.assertEqual(info.get("auto_decision"), "poisson", info)
+            self.assertFalse(info.get("fidelity_active", True), info)
+            return cv2.cvtColor(np.asarray(result["image"]), cv2.COLOR_RGB2BGR)
+
+        default_img = run(None)
+        full_img = run(1.0)
+        weak_img = run(0.6)
+        default_vs_full = float(np.abs(default_img.astype(np.float32) - full_img).mean())
+        # 整图平均差会被稀释（嘴只占画面很小一块），改为数明显变化的像素
+        weak_changed = int(
+            (np.abs(default_img.astype(np.int16) - weak_img.astype(np.int16)).max(axis=2) > 8).sum()
+        )
+        self.assertLess(default_vs_full, 0.5, "没说强度时应等同于满强度")
+        self.assertGreater(weak_changed, 1000, "不应再等同于 0.6 的稀释效果")
+
     def test_auto_picks_fidelity_for_shifted_reference(self):
         """自动模式对构图不同（移位+缩放）的同一个人也应判为照搬。"""
         if not (P1.exists() and P2.exists()):

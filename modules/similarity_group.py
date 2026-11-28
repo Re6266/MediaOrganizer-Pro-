@@ -1,4 +1,5 @@
 from collections import defaultdict
+from contextlib import closing
 
 from database import (
     get_connection,
@@ -106,7 +107,9 @@ def save_groups_to_database(groups, group_type="similar"):
 
         for image_path in group:
 
-            with get_connection() as conn:
+            # sqlite 连接的 with 只负责提交/回滚，不会关闭连接；
+            # 这里在循环里，不关会每张图漏一个连接，Windows 下还会占住库文件锁。
+            with closing(get_connection()) as conn:
 
                 row = conn.execute(
                     "SELECT id FROM media WHERE file_path = ?",

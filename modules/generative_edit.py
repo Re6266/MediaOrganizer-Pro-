@@ -297,6 +297,157 @@ def expand_mask(
     return cv2.GaussianBlur(grown, (0, 0), max(1.0, pad * 0.10))
 
 
+def describe_vision(
+    base_bgr: np.ndarray,
+    ref_bgr: np.ndarray,
+    description: str = "",
+) -> tuple[str, dict]:
+    """调用视觉模型读参考图发型，返回 (英文 prompt, 识别信息)。
+
+    只发图片和文字，任何失败都抛异常，由上层决定是否回退本地词表。
+    """
+    from modules.llm_client import describe_hairstyle
+
+    info = describe_hairstyle(ref_bgr, hint=description)
+    prompt = info["prompt"]
+    # 只换发型不改色时，钉住参考图发色，避免模型自由发挥
+    color_en = ""
+    for cn, en in _COLOR_MAP:
+        if cn in str(info.get("color", "")):
+            color_en = en
+            break
+    if not color_en:
+        color_map = {"黑": "black", "深棕": "dark brown", "棕": "brown", "浅棕": "light brown",
+                     "金": "blonde", "红": "auburn red", "灰": "grey", "白": "white"}
+        color_en = color_map.get(str(info.get("color", "")), "")
+    return prompt, {
+        "source": "vision",
+        "length": info.get("length"),
+        "color": info.get("color"),
+        "texture": info.get("texture"),
+        "part": info.get("part"),
+        "bangs": info.get("bangs"),
+        "reason": info.get("reason"),
+        "color_en": color_en,
+        "prompt": prompt,
+    }
+
+
+def redraw_variants(
+    base_bgr: np.ndarray,
+    mask: np.ndarray,
+    region: str,
+    description: str = "",
+    ref_bgr: np.ndarray | None = None,
+    vision_prompt: str | None = None,
+    steps: int = 28,
+    guidance: float = 6.5,
+    ip_scale: float = 0.6,
+    strength: float = 1.0,
+    seed: int = 1234,
+    variants: int = 4,
+    size: int = 768,
+    timeout: int = 600,
+) -> tuple[list[np.ndarray], dict]:
+    """一次加载模型生成多张候选，返回 (图片列表, 信息字典)。
+
+    `vision_prompt` 由 describe_vision 提供；不传时退回本地词表。
+    """
+    ok, msg = is_available()
+    if not ok:
+        raise RuntimeError(f"生成式链路未就绪：{msg}")
+
+    note = ""
+    if vision_prompt:
+        prompt = vision_prompt
+        note = "视觉模型"
+    else:
+        prompt, note = describe_to_prompt(description, region)
+        if not prompt:
+            prompt = default_prompt(region)
+            note = note or "未指定描述，使用默认描述"
+            if note and all(ord(c) >= 128 for c in note):
+                raise RuntimeError(
+                    f"没识别出「{note}」对应的发型/衣服说法，请用更具体的词，"
+                    "例如「长卷发」「牛仔外套」"
+                )
+
+    full_prompt = f"{prompt}, {QUALITY}"
+    variants = max(1, min(4, int(variants)))
+    seeds = [int(seed) + i * 7919 for i in range(variants)]
+    tmp = Path(tempfile.mkdtemp(prefix="genvariants_"))
+    try:
+        base_path = tmp / "base.png"
+        mask_path = tmp / "mask.png"
+        ref_path = tmp / "ref.png"
+        out_path = tmp / "out.png"
+        job_path = tmp / "job.json"
+
+        ok, buf = cv2.imencode(".png", base_bgr)
+        buf.tofile(str(base_path))
+        ok, buf = cv2.imencode(".png", mask)
+        buf.tofile(str(mask_path))
+        has_ref = False
+        if ref_bgr is not None and getattr(ref_bgr, "size", 0):
+            ok, buf = cv2.imencode(".png", ref_bgr)
+            buf.tofile(str(ref_path))
+            has_ref = True
+
+        job = {
+            "base": str(base_path),
+            "mask": str(mask_path),
+            "ref": str(ref_path) if has_ref else None,
+            "out": str(out_path),
+            "prompt": full_prompt,
+            "steps": int(steps),
+            "guidance": float(guidance),
+            "ip_scale": float(ip_scale),
+            "strength": float(strength),
+            "seeds": seeds,
+            "max_variants": variants,
+            "size": int(size),
+            "use_ip": bool(has_ref),
+        }
+        job_path.write_text(json.dumps(job, ensure_ascii=False), encoding="utf-8")
+
+        proc = subprocess.run(
+            [str(GEN_PYTHON), str(WORKER), "--job", str(job_path)],
+            capture_output=True, text=True, timeout=timeout,
+        )
+        conf = None
+        for line in (proc.stdout or "").splitlines():
+            if line.startswith("@@RESULT@@"):
+                conf = json.loads(line[len("@@RESULT@@"):])
+        if conf is None:
+            tail = (proc.stderr or "").strip().splitlines()[-4:]
+            raise RuntimeError("生成进程没有返回结果：" + " | ".join(tail))
+        if not conf.get("ok"):
+            raise RuntimeError(conf.get("error", "未知错误"))
+
+        images: list[np.ndarray] = []
+        for path in conf.get("outs", [conf.get("out")]):
+            data = np.fromfile(str(path), dtype=np.uint8)
+            img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+            if img is not None:
+                images.append(img)
+        info = {
+            "engine": ENGINE_NAME,
+            "region": region,
+            "prompt": full_prompt,
+            "matched": note,
+            "elapsed": conf.get("elapsed"),
+            "gen_size": conf.get("gen_size"),
+            "ip_adapter": conf.get("ip_adapter", False),
+            "mask_ratio": conf.get("mask_ratio"),
+            "seeds": conf.get("seeds", seeds),
+            "variants": len(images),
+            "local_only": True,
+        }
+        return images, {"info": info}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def redraw(
     base_bgr: np.ndarray,
     mask: np.ndarray,

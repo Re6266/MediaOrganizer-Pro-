@@ -222,6 +222,32 @@ def transfer_region_color(
     return np.clip(out, 0, 255).astype(np.uint8), info
 
 
+def recolor_from_sources(
+    base: np.ndarray,
+    requests: list[tuple[str, np.ndarray, float]],
+    base_masks: dict | None = None,
+    ref_masks: list[dict | None] | None = None,
+) -> tuple[np.ndarray, list[dict]]:
+    """按一句话里的改色请求依次染色（先头发后衣服由调用方排好序）。
+
+    requests 每项是 (区域, 颜色来源图, 强度)。某一区域失败（没检测到头发、
+    分割模型不可用）不影响其他区域：该区域保持原样，失败原因写进返回的报告里，
+    由页面如实提示用户，不静默吞掉。
+    """
+    out = base
+    reports: list[dict] = []
+    # 改色不移动像素，整张底图只分割一次，各区域共用同一份蒙版
+    masks = base_masks if base_masks is not None else segment_masks(base)
+    for index, (region, reference, strength) in enumerate(requests):
+        ref_mask = ref_masks[index] if ref_masks else None
+        out, info = transfer_region_color(
+            out, reference, region, strength,
+            base_masks=masks, ref_masks=ref_mask,
+        )
+        reports.append(info)
+    return out, reports
+
+
 def replace_background(
     base: np.ndarray,
     mode: str = "blur",

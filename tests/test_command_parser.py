@@ -544,5 +544,152 @@ class PhrasingRegressionTest(unittest.TestCase):
             self.assertEqual(parse_command(text, LABELS).mouth_strength, 0.35, text)
 
 
+class RegionRoleTest(unittest.TestCase):
+    """区域改色角色：一句话说“头发/衣服用某张的颜色”也能解析出来。
+
+    只管颜色来源，不管造型——“换个发型”属于生成式重绘，不能被当成改色。
+    """
+
+    # (指令, 底图, 表情, 光线, 发色来源, 衣色来源)
+    CASES = (
+        ("照片1做底图，头发用照片2的颜色", 1, None, None, 2, None),
+        ("头发颜色跟照片2一样，底图用1", 1, None, None, 2, None),
+        ("以第1张为底，衣服的颜色参考第2张", 1, None, None, None, 2),
+        ("发色2，衣服3，底图1", 1, None, None, 2, 3),
+        ("2的发色，1做底", 1, None, None, 2, None),
+        ("照片2的发色，照片1做底图", 1, None, None, 2, None),
+        ("照片1做底图，头发染成照片2的颜色", 1, None, None, 2, None),
+        ("照片1的头发颜色改成照片2的", 1, None, None, 2, None),
+        ("头发和衣服都用照片2的颜色，底图1", 1, None, None, 2, 2),
+        ("第1张当底图，上衣颜色取第3张", 1, None, None, None, 3),
+        # 一句话里同时有表情与区域改色，三者不能互相抢编号
+        ("照片1做底图，用照片3的嘴，头发用照片2的颜色", 1, 3, None, 2, None),
+        # “把 A 的 X 改成 B 的 Y”：来源在动词后，被改的 A 才是底图
+        ("把第1张的头发改成第2张的发色，衣服参考第3张，嘴用第2张的", 1, 2, None, 2, 3),
+        # “给 A 的 X 换个颜色”：编号属于被改的那张，来源在后面的小句
+        ("给第1张的衣服换个颜色，参考第3张", 1, None, None, None, 3),
+        # “让 A 的 X 跟 B 一样”：来源在“跟”后面，被改的 A 才是底图
+        ("让第1张的头发跟第2张一个颜色", 1, None, None, 2, None),
+        ("让照片1的头发跟照片2一样", 1, None, None, 2, None),
+        # 没说底图也要能本地解析（底图由页面按分析结果推荐）
+        ("头发用照片2的颜色", None, None, None, 2, None),
+    )
+
+    def test_region_sources_are_parsed(self):
+        for text, base, expr, light, hair, clothes in self.CASES:
+            with self.subTest(text=text):
+                cmd = parse_command(text, LABELS)
+                self.assertEqual(idx(cmd.base), base, f"{text}: 底图")
+                self.assertEqual(idx(cmd.expression), expr, f"{text}: 表情")
+                self.assertEqual(idx(cmd.lighting), light, f"{text}: 光线")
+                self.assertEqual(idx(cmd.hair_source), hair, f"{text}: 发色来源")
+                self.assertEqual(idx(cmd.clothes_source), clothes, f"{text}: 衣色来源")
+                # 配对成功就不该被判定为可疑，否则会被白白送去大模型
+                self.assertFalse(cmd.suspicious, f"{text}: {cmd.suspicion_reason}")
+                self.assertFalse(need_llm(cmd, "auto"), f"{text}: 路由 conf={cmd.confidence}")
+
+    def test_region_strength_words(self):
+        cmd = parse_command("头发用照片2的颜色，淡一点", LABELS)
+        self.assertEqual(idx(cmd.hair_source), 2)
+        self.assertEqual(cmd.hair_strength, 0.35)
+        self.assertIsNone(cmd.clothes_strength)
+
+        cmd = parse_command("衣服颜色用2的，强烈一点", LABELS)
+        self.assertEqual(idx(cmd.clothes_source), 2)
+        self.assertEqual(cmd.clothes_strength, 0.85)
+
+        # 没说强度就不落值，交给页面默认值
+        cmd = parse_command("照片1做底图，头发用照片2的颜色", LABELS)
+        self.assertIsNone(cmd.hair_strength)
+        self.assertIsNone(cmd.clothes_strength)
+
+    def test_region_words_do_not_steal_expression_strength(self):
+        """表情小句的强度归嘴部，改色小句的强度归区域，各归各的。"""
+        cmd = parse_command("照片1做底图，用2的嘴，轻一点，头发颜色用3的", LABELS)
+        self.assertEqual(idx(cmd.expression), 2)
+        self.assertEqual(idx(cmd.hair_source), 3)
+        self.assertEqual(cmd.mouth_strength, 0.35)
+        self.assertIsNone(cmd.hair_strength)
+
+    def test_hairstyle_is_not_treated_as_hair_color(self):
+        """“换个发型”是生成式重绘，不能被静默当成“发色取自某张”。"""
+        for text in ("发型用照片2的", "给照片1换个发型，参考照片2"):
+            with self.subTest(text=text):
+                cmd = parse_command(text, LABELS)
+                self.assertIsNone(cmd.hair_source, text)
+                self.assertIsNone(cmd.clothes_source, text)
+                # 规则层不该硬解，要如实说“拿不准”
+                self.assertTrue(need_llm(cmd, "auto"), text)
+
+    def test_region_without_source_is_flagged(self):
+        """只说“头发换个颜色”却没说颜色从哪来：不能瞎猜，要标记出来。"""
+        cmd = parse_command("头发换个颜色", LABELS)
+        self.assertIsNone(cmd.hair_source)
+        self.assertTrue(cmd.suspicious, cmd.suspicion_reason)
+
+    def test_two_ordinals_without_source_marker_is_not_guessed(self):
+        """一小句里两个编号又没有来源标记：不硬猜，如实说拿不准。
+
+        "我觉得第一张要是头发和衣服都是第三张那个配色" —— 就近往前取会拿到
+        被改的第1张，置信度还有 0.95，属于静默做错，比解析失败更糟。
+        """
+        for text in (
+            "我觉得第一张要是头发和衣服都是第三张那个配色会好看很多",
+            "第一张的头发弄成第三张那个感觉",
+        ):
+            with self.subTest(text=text):
+                cmd = parse_command(text, LABELS)
+                self.assertIsNone(cmd.hair_source, text)
+                self.assertIsNone(cmd.clothes_source, text)
+                self.assertTrue(cmd.suspicious, text)
+                self.assertIn("拿不准", cmd.suspicion_reason, text)
+
+    def test_existing_sayings_untouched_by_region_roles(self):
+        """“背景”一直是底图的说法，新增区域角色后不能变。"""
+        cmd = parse_command("背景用照片2的", LABELS)
+        self.assertEqual(idx(cmd.base), 2)
+        self.assertIsNone(cmd.hair_source)
+        self.assertIsNone(cmd.clothes_source)
+
+
+class LlmRegionGuardTest(unittest.TestCase):
+    """B 层输出的守卫：模型把“换发型”填成 hair_source 时必须拦下，不能带错出图。"""
+
+    def _guard(self, text, hair=False, clothes=False):
+        from modules.llm_client import LLMError, _guard_generative_request
+        img = ComposeCommand(
+            base=LABELS[0],
+            hair_source=LABELS[1] if hair else None,
+            clothes_source=LABELS[1] if clothes else None,
+        )
+        try:
+            _guard_generative_request(text, img)
+            return None
+        except LLMError as exc:
+            return str(exc)
+
+    def test_hairstyle_request_mapped_to_hair_source_is_rejected(self):
+        # DeepSeek 实测会把"发型用照片2的"填进 hair_source
+        for text in ("发型用照片2的", "给照片1换个发型，参考照片2", "衣服款式跟照片2一样"):
+            with self.subTest(text=text):
+                message = self._guard(text, hair=True, clothes=True)
+                self.assertIsNotNone(message, text)
+                self.assertIn("生成式重绘", message)
+
+    def test_genuine_color_requests_pass_through(self):
+        for text in (
+            "头发用照片2的颜色",
+            "把头发染成照片2那种卷发的颜色",  # 提到“卷发”但说的是颜色
+            "衣服颜色参考照片2",
+        ):
+            with self.subTest(text=text):
+                self.assertIsNone(self._guard(text, hair=True, clothes=True), text)
+
+    def test_no_region_source_never_blocks(self):
+        # 没有区域来源时，守卫不该插手普通合成指令
+        self.assertIsNone(self._guard("用2的嘴", hair=False, clothes=False))
+        self.assertIsNone(self._guard("给照片1换个发型", hair=False, clothes=False))
+
+
 if __name__ == "__main__":
     unittest.main()

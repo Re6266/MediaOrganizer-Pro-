@@ -3,6 +3,7 @@ import io
 import json
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -53,7 +54,9 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(photo['capture_time'], '2025-02-03 04:05:06')
         self.assertIsNone(next(row for row in rows if row['file_name'] == 'plain.png')['capture_time'])
         self.assertEqual(before, hashlib.sha256(original.read_bytes()).digest())
-        with database.get_connection() as conn:
+        # 必须用 closing()：sqlite 连接的 with 只提交不关闭，连接留到 tearDown
+        # 会让临时 test.db 被占用，Windows 下清理时报 WinError 32。
+        with closing(database.get_connection()) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM media_thumbnails').fetchone()[0], 2)
 
     def test_video(self):
