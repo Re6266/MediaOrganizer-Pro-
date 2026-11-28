@@ -1,0 +1,163 @@
+# -*- coding: utf-8 -*-
+"""生成式重绘 worker。
+
+由独立环境 D:\\ai-genenv\\Scripts\\python.exe 执行，**不 import 项目内任何模块**
+（两个环境的依赖不同，项目环境有 mediapipe，这里只有 torch/diffusers）。
+
+职责单一：读 job.json → 跑 SD1.5 + ControlNet-inpaint → 把生成结果按 mask 贴回原图 → 写 out.png。
+
+mask 语义：白色 = 要重绘的区域（头发/衣服），黑色 = 原样保留。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+MODELS = os.environ.get("GEN_MODELS", r"D:\ai-models")
+INPAINT_DIR = os.path.join(MODELS, "inpaint")
+IP_DIR = os.path.join(MODELS, "ipadapter")
+
+NEGATIVE = (
+    "lowres, blurry, deformed, extra limbs, bad anatomy, watermark, text, "
+    "cartoon, anime, painting, oversaturated, plastic skin"
+)
+
+
+def snap(value: int, lo: int = 384, hi: int = 896, step: int = 64) -> int:
+    """把生成尺寸夹到 [lo, hi] 并对齐到 step 的倍数（SD 要求 8 的倍数，64 更稳）。"""
+    v = max(lo, min(hi, int(value)))
+    return int(round(v / step) * step)
+
+
+def build_pipe(use_ip: bool):
+    import torch
+    from diffusers import StableDiffusionInpaintPipeline, UniPCMultistepScheduler
+
+    torch.backends.cuda.matmul.allow_tf32 = True
+    # 必须用 9 通道 inpaint UNet：拿 4 通道基模 + controlnet-inpaint 当普通 txt2img 跑，
+    # 模型会把 control hint 里的灰色原样复制出来（实测整块头变成灰椭圆）。
+    pipe = StableDiffusionInpaintPipeline.from_pretrained(
+        INPAINT_DIR,
+        torch_dtype=torch.float16,
+        safety_checker=None,
+        requires_safety_checker=False,
+    )
+    pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config)
+    pipe.to("cuda")
+    pipe.enable_vae_slicing()
+
+    ip_ready = False
+    if use_ip and os.path.exists(os.path.join(IP_DIR, "ip-adapter_sd15.bin")):
+        try:
+            # 必须在 enable_attention_slicing 之前挂 IP-Adapter：
+            # slicing 会把 attention processor 换成 SlicedAttnProcessor，
+            # 而 IP-Adapter 重建 processor 时按旧签名调用会报 slice_size 缺失。
+            pipe.load_ip_adapter(IP_DIR, subfolder="", weight_name="ip-adapter_sd15.bin")
+            ip_ready = True
+        except Exception as exc:  # IP-Adapter 缺件时降级为纯文字引导
+            print(f"[warn] IP-Adapter 加载失败，改用文字引导：{exc}", file=sys.stderr)
+    if not ip_ready and os.environ.get("GEN_NO_SLICE") != "1":
+        # 不用 IP-Adapter 时开 slicing 省显存；用了就跳过，否则会把 IP processor 覆盖掉。
+        pipe.enable_attention_slicing()
+    return pipe, ip_ready
+
+
+def make_control(base: Image.Image, mask: Image.Image, color: int = 128) -> tuple[Image.Image, Image.Image]:
+    """构造「原图 + 待重绘区域涂灰」的对照图，仅用于调试可视化。"""
+    b = np.asarray(base).astype(np.uint8).copy()
+    m = (np.asarray(mask) > 127)
+    b[m] = color
+    return Image.fromarray(b), Image.fromarray((m * 255).astype(np.uint8))
+
+
+def run(job: dict) -> dict:
+    from diffusers.utils import logging as dlog
+
+    dlog.set_verbosity_error()
+
+    t0 = time.time()
+    base = Image.open(job["base"]).convert("RGB")
+    mask = Image.open(job["mask"]).convert("L")
+    if mask.size != base.size:
+        mask = mask.resize(base.size, Image.NEAREST)
+
+    src_w, src_h = base.size
+    # 生成侧尺寸：长边压到 768 附近，保持长宽比
+    long_edge = float(job.get("size", 768))
+    scale = min(1.0, long_edge / max(src_w, src_h))
+    gen_w = snap(int(round(src_w * scale)))
+    gen_h = snap(int(round(src_h * scale)))
+
+    base_g = base.resize((gen_w, gen_h), Image.LANCZOS)
+    mask_g = mask.resize((gen_w, gen_h), Image.LANCZOS)
+    _, mask_bin = make_control(base_g, mask_g)
+
+    pipe, ip_ready = build_pipe(job.get("use_ip", True))
+    if ip_ready:
+        pipe.set_ip_adapter_scale(float(job.get("ip_scale", 0.6)))
+
+    kwargs = dict(
+        prompt=job["prompt"],
+        negative_prompt=job.get("negative") or NEGATIVE,
+        image=base_g,
+        mask_image=mask_g,
+        num_inference_steps=int(job.get("steps", 28)),
+        guidance_scale=float(job.get("guidance", 6.5)),
+        # strength 越低越贴着原图结构改，越高越放任模型重画
+        strength=float(job.get("strength", 1.0)),
+        generator=__import__("torch").manual_seed(int(job.get("seed", 1234))),
+    )
+    ref_path = job.get("ref")
+    if ip_ready and ref_path and os.path.exists(ref_path):
+        kwargs["ip_adapter_image"] = Image.open(ref_path).convert("RGB")
+
+    gen = pipe(**kwargs).images[0]
+
+    # 回贴：生成图放大回原尺寸，只按 mask 混合，mask 外 100% 用原图像素
+    gen_full = gen.resize((src_w, src_h), Image.LANCZOS)
+    m = mask.filter(ImageFilter.GaussianBlur(2.0))
+    alpha = np.asarray(m).astype(np.float32) / 255.0
+    alpha = np.clip((alpha - 0.08) / 0.84, 0, 1)[..., None]
+    out = np.asarray(gen_full).astype(np.float32) * alpha + np.asarray(base).astype(np.float32) * (1 - alpha)
+    out_img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+    out_img.save(job["out"])
+
+    # 顺手存一份"未经回贴的纯生成图"，方便对比模型到底画了什么
+    if job.get("dump_raw"):
+        gen_full.save(job["dump_raw"])
+
+    return {
+        "ok": True,
+        "out": job["out"],
+        "gen_size": [gen_w, gen_h],
+        "ip_adapter": ip_ready,
+        "elapsed": round(time.time() - t0, 2),
+        "mask_ratio": round(float((np.asarray(mask_bin) > 127).mean()), 3),
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--job", required=True)
+    args = ap.parse_args()
+    with open(args.job, "r", encoding="utf-8") as fh:
+        job = json.load(fh)
+    try:
+        result = run(job)
+    except Exception as exc:  # 把异常交给调用方，避免子进程静默死掉
+        import traceback
+
+        traceback.print_exc()
+        result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    print("@@RESULT@@" + json.dumps(result, ensure_ascii=False))
+    return 0 if result.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

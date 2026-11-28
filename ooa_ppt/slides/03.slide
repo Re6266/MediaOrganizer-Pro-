@@ -1,0 +1,51 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', padding: '0px' }}>
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '10px', background: '#1E4FA8' }} />
+  <Box style={{ position: 'absolute', top: 42, left: 60, width: '1160px', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+    <Text style={{ fontSize: 34, color: '#0E3F8C', fontWeight: 'bold' }}>系统背景与核心业务</Text>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>01 / 系统背景</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 100, left: 60, width: '1160px', height: '2px', background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 130, left: 60, width: '1160px', height: '118px', background: '#E8EFF8', borderRadius: '10px', padding: '22px 28px', flexDirection: 'column', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 22, color: '#0E3F8C', fontWeight: 'bold', marginBottom: 8 }}>选题定位</Text>
+    <Text style={{ fontSize: 20, color: '#1A2230', lineHeight: 1.5 }}>面向个人电脑单用户场景的本地媒体智能索引与整理工具，把研究重点收敛到"同场景照片的组织与利用"——多张照片各有优点，如何保留一个更合意的瞬间。</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 272, left: 60, width: '560px', height: '312px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '24px 28px', flexDirection: 'column' }}>
+    <Text style={{ fontSize: 24, color: '#0E3F8C', fontWeight: 'bold', marginBottom: 18 }}>四类核心痛点</Text>
+    <Box style={{ flexDirection: 'column', gap: 10 }}>
+      {[
+        '重复与相似混杂：完全重复、压缩副本、同场景连拍不能一概当作可删文件',
+        '同组照片各有优点：单张排序无法满足多源内容利用需求',
+        '生成结果缺少出处：用户难以回看来源或重现操作',
+        '批量整理存在风险：路径冲突、源文件变化、操作失败需预览与记录',
+      ].map((t, i) => (
+        <Text key={i} style={{ fontSize: 19, color: '#1A2230', lineHeight: 1.5 }}>
+          <><span style={{ color: '#1E4FA8', fontWeight: 'bold' }}>{i + 1}. </span>{t}</>
+        </Text>
+      ))}
+    </Box>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 272, left: 660, width: '560px', height: '312px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '24px 28px', flexDirection: 'column' }}>
+    <Text style={{ fontSize: 24, color: '#0E3F8C', fontWeight: 'bold', marginBottom: 18 }}>四项核心业务</Text>
+    <Box style={{ flexDirection: 'column', gap: 10 }}>
+      {[
+        '分级式冗余识别：完全重复与视觉相似分开处理',
+        '同场景智能选片：候选组确认与原图比较',
+        'AI 最佳瞬间合成：自动或手动辅助生成结果',
+        '来源可追踪的安全整理：预览、确认、执行、校验与日志',
+      ].map((t, i) => (
+        <Text key={i} style={{ fontSize: 19, color: '#1A2230', lineHeight: 1.5 }}>
+          <><span style={{ color: '#1E4FA8', fontWeight: 'bold' }}>{i + 1}. </span>{t}</>
+        </Text>
+      ))}
+    </Box>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 598, left: 60, width: '1160px', height: '52px', background: '#0E3F8C', borderRadius: '8px', padding: '0px 28px', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 19, color: '#FFFFFF' }}>业务主链：指定目录 → 扫描入库 → 重复与近似分析 → 候选组确认 → 原图比较 → 合成 → 来源追踪 → 可选整理</Text>
+  </Box>
+  <Text style={{ position: 'absolute', bottom: 20, left: 60, fontSize: 14, color: '#8B97A8' }}>MediaOrganizer-Pro · OOA 汇报</Text>
+  <Text style={{ position: 'absolute', bottom: 20, right: 60, fontSize: 14, color: '#1E4FA8' }}>03</Text>
+</Slide>

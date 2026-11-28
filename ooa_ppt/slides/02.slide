@@ -1,0 +1,29 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#F7F9FC', padding: '0px' }}>
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '10px', background: '#1E4FA8' }} />
+  <Box style={{ position: 'absolute', top: 60, left: 60, width: '1160px', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+    <Text style={{ fontSize: 36, color: '#0E3F8C', fontWeight: 'bold' }}>汇报目录</Text>
+    <Text style={{ fontSize: 16, color: '#8B97A8' }}>CONTENTS</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 120, left: 60, width: '1160px', height: '2px', background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 170, left: 60, width: '1160px', flexDirection: 'column', gap: 22 }}>
+    {[
+      { no: '01', title: '系统背景与业务流程', desc: '选题来源、核心痛点、三条主干业务流程与活动图建模', page: '03–04' },
+      { no: '02', title: '领域模型与用例模型', desc: '七个概念类与关系的抽取、角色识别与七个系统级用例', page: '05–06' },
+      { no: '03', title: '系统顺序图与操作契约', desc: 'UC01–UC07 的 SSD、消息对应表与可编程操作契约', page: '07–08' },
+      { no: '04', title: '开发计划与建模总结', desc: 'T1–T8 任务网络、四人分工、工作量统计与一致性校验', page: '09–11' },
+    ].map((item, idx) => (
+      <Box key={idx} style={{ height: '108px', background: '#FFFFFF', border: '1px solid #D6DCE5', borderRadius: '10px', flexDirection: 'row', alignItems: 'center', padding: '0px 32px', gap: 32 }}>
+        <Text style={{ fontSize: 46, color: '#1E4FA8', fontWeight: 'bold', width: '90px' }}>{item.no}</Text>
+        <Box style={{ width: '2px', height: '60px', background: '#E8EFF8' }} />
+        <Box style={{ flexDirection: 'column', gap: 10, width: '780px' }}>
+          <Text style={{ fontSize: 26, color: '#1A2230', fontWeight: 'bold' }}>{item.title}</Text>
+          <Text style={{ fontSize: 18, color: '#4A5568' }}>{item.desc}</Text>
+        </Box>
+        <Text style={{ fontSize: 18, color: '#3D7BD9', fontWeight: 'bold' }}>{item.page}</Text>
+      </Box>
+    ))}
+  </Box>
+  <Text style={{ position: 'absolute', bottom: 24, left: 60, fontSize: 14, color: '#8B97A8' }}>MediaOrganizer-Pro · OOA 汇报</Text>
+  <Text style={{ position: 'absolute', bottom: 24, right: 60, fontSize: 14, color: '#1E4FA8' }}>02</Text>
+</Slide>

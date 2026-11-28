@@ -1,0 +1,28 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', padding: '0px' }}>
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '120px', background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '8px', background: '#1E4FA8' }} />
+  <Image src="assets/image1.png" style={{ position: 'absolute', top: 28, left: 60, width: 260, height: 64, objectFit: 'contain' }} />
+  <Text style={{ position: 'absolute', top: 32, right: 60, fontSize: 18, color: '#FFFFFF', letterSpacing: 2 }}>2024219110 · 第10组</Text>
+
+  <Box style={{ position: 'absolute', top: 180, left: 60, width: 1160, height: 300, flexDirection: 'column', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 20, color: '#3D7BD9', letterSpacing: 4, fontWeight: 'bold', marginBottom: 18 }}>OBJECT-ORIENTED ANALYSIS</Text>
+    <Text style={{ fontSize: 62, color: '#0E3F8C', fontWeight: 'bold', lineHeight: 1.2 }}>面向对象分析（OOA）汇报</Text>
+    <Text style={{ fontSize: 30, color: '#4A5568', marginTop: 16 }}>MediaOrganizer-Pro 本地媒体智能索引与整理工具</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 520, left: 60, width: 1160, height: 2, background: '#D6DCE5' }} />
+  <Box style={{ position: 'absolute', top: 556, left: 60, width: 1160, flexDirection: 'row', justifyContent: 'space-between' }}>
+    <Box style={{ flexDirection: 'column', gap: 8 }}>
+      <Text style={{ fontSize: 16, color: '#8B97A8' }}>组长</Text>
+      <Text style={{ fontSize: 22, color: '#1A2230', fontWeight: 'bold' }}>任昕洁</Text>
+    </Box>
+    <Box style={{ flexDirection: 'column', gap: 8 }}>
+      <Text style={{ fontSize: 16, color: '#8B97A8' }}>组员</Text>
+      <Text style={{ fontSize: 22, color: '#1A2230', fontWeight: 'bold' }}>李馨瑶 · 张璐 · 孙昊然</Text>
+    </Box>
+    <Box style={{ flexDirection: 'column', gap: 8 }}>
+      <Text style={{ fontSize: 16, color: '#8B97A8' }}>日期</Text>
+      <Text style={{ fontSize: 22, color: '#1A2230', fontWeight: 'bold' }}>2026 / 11 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

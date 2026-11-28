@@ -1,0 +1,33 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', padding: '0px' }}>
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '10px', background: '#1E4FA8' }} />
+  <Box style={{ position: 'absolute', top: 42, left: 60, width: '1160px', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+    <Text style={{ fontSize: 34, color: '#0E3F8C', fontWeight: 'bold' }}>三条主干业务流程 · 活动图建模</Text>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>01 / 业务流程</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 100, left: 60, width: '1160px', height: '2px', background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 120, left: 60, width: '1160px', height: '40px', background: '#E8EFF8', borderRadius: '8px', padding: '0px 24px', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 18, color: '#0E3F8C' }}>三条主干流程覆盖素材入库到结果整理，全程遵循"只读原文件"约束：扫描、检测、浏览与整理只写数据库、缩略图缓存与操作日志。</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 178, left: 60, width: '376px', height: '428px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '14px', flexDirection: 'column' }}>
+    <Text style={{ fontSize: 20, color: '#0E3F8C', fontWeight: 'bold', marginBottom: 8, textAlign: 'center' }}>流程 1 · 扫描与索引</Text>
+    <Image src="assets/image2.png" style={{ width: '100%', height: '350px', objectFit: 'contain' }} />
+    <Text style={{ fontSize: 14, color: '#8B97A8', textAlign: 'center', marginTop: 4 }}>负责人：李馨瑶</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 178, left: 452, width: '376px', height: '428px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '14px', flexDirection: 'column' }}>
+    <Text style={{ fontSize: 20, color: '#0E3F8C', fontWeight: 'bold', marginBottom: 8, textAlign: 'center' }}>流程 2 · 检测与分组</Text>
+    <Image src="assets/image3.png" style={{ width: '100%', height: '350px', objectFit: 'contain' }} />
+    <Text style={{ fontSize: 14, color: '#8B97A8', textAlign: 'center', marginTop: 4 }}>负责人：张璐</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 178, left: 844, width: '376px', height: '428px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '14px', flexDirection: 'column' }}>
+    <Text style={{ fontSize: 20, color: '#0E3F8C', fontWeight: 'bold', marginBottom: 8, textAlign: 'center' }}>流程 3 · 浏览与整理</Text>
+    <Image src="assets/image4.png" style={{ width: '100%', height: '350px', objectFit: 'contain' }} />
+    <Text style={{ fontSize: 14, color: '#8B97A8', textAlign: 'center', marginTop: 4 }}>负责人：孙昊然</Text>
+  </Box>
+
+  <Text style={{ position: 'absolute', bottom: 20, left: 60, fontSize: 14, color: '#8B97A8' }}>MediaOrganizer-Pro · OOA 汇报</Text>
+  <Text style={{ position: 'absolute', bottom: 20, right: 60, fontSize: 14, color: '#1E4FA8' }}>04</Text>
+</Slide>

@@ -1,0 +1,33 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', padding: '0px' }}>
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '10px', background: '#1E4FA8' }} />
+  <Box style={{ position: 'absolute', top: 42, left: 60, width: '1160px', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+    <Text style={{ fontSize: 34, color: '#0E3F8C', fontWeight: 'bold' }}>系统顺序图 SSD · 交互建模</Text>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>03 / SSD 与操作契约</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 100, left: 60, width: '1160px', height: '2px', background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 120, left: 60, width: '1160px', height: '40px', background: '#E8EFF8', borderRadius: '8px', padding: '0px 24px', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 18, color: '#0E3F8C' }}>一个用例对应一张 SSD；角色发给系统的消息必须有名称，每个同步消息都有返回消息，并附消息对应表定义可编程名称与参数。</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 178, left: 60, width: '376px', height: '430px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '12px', flexDirection: 'column' }}>
+    <Text style={{ fontSize: 19, color: '#0E3F8C', fontWeight: 'bold', marginBottom: 6, textAlign: 'center' }}>UC01 扫描本地媒体</Text>
+    <Image src="assets/image7.png" style={{ width: '100%', height: '360px', objectFit: 'contain' }} />
+    <Text style={{ fontSize: 13, color: '#8B97A8', textAlign: 'center' }}>选择文件夹 → 扫描 → 索引</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 178, left: 452, width: '376px', height: '430px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '12px', flexDirection: 'column' }}>
+    <Text style={{ fontSize: 19, color: '#0E3F8C', fontWeight: 'bold', marginBottom: 6, textAlign: 'center' }}>UC05 AI 最佳瞬间合成</Text>
+    <Image src="assets/image11.png" style={{ width: '100%', height: '360px', objectFit: 'contain' }} />
+    <Text style={{ fontSize: 13, color: '#8B97A8', textAlign: 'center' }}>核心功能链的消息交互</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 178, left: 844, width: '376px', height: '430px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '12px', flexDirection: 'column' }}>
+    <Text style={{ fontSize: 19, color: '#0E3F8C', fontWeight: 'bold', marginBottom: 6, textAlign: 'center' }}>UC07 安全整理与校验</Text>
+    <Image src="assets/image13.png" style={{ width: '100%', height: '360px', objectFit: 'contain' }} />
+    <Text style={{ fontSize: 13, color: '#8B97A8', textAlign: 'center' }}>预览 → 确认 → 执行 → 校验</Text>
+  </Box>
+
+  <Text style={{ position: 'absolute', bottom: 20, left: 60, fontSize: 14, color: '#8B97A8' }}>MediaOrganizer-Pro · OOA 汇报</Text>
+  <Text style={{ position: 'absolute', bottom: 20, right: 60, fontSize: 14, color: '#1E4FA8' }}>07</Text>
+</Slide>

@@ -1,0 +1,45 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', padding: '0px' }}>
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '10px', background: '#1E4FA8' }} />
+  <Box style={{ position: 'absolute', top: 42, left: 60, width: '1160px', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+    <Text style={{ fontSize: 34, color: '#0E3F8C', fontWeight: 'bold' }}>建模特点与一致性校验</Text>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>04 / 总结</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 100, left: 60, width: '1160px', height: '2px', background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 130, left: 60, width: '560px', height: '448px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '22px 28px', flexDirection: 'column', gap: 16 }}>
+    <Text style={{ fontSize: 24, color: '#0E3F8C', fontWeight: 'bold' }}>建模方法特点</Text>
+    {[
+      ['来源清晰', '以立项报告、四份周报与现有数据模型代码为已知条件，不凭空建模。'],
+      ['命名规范', '角色用名词、用例用动词短语，概念类只保留有属性与关系的实体。'],
+      ['安全约束', '三条业务流程均遵循"只读原文件"，扫描检测浏览整理只写数据库与日志。'],
+      ['契约可验证', '后置条件写清对象创建、属性修改与关联建立，可直接对应代码。'],
+    ].map((item, i) => (
+      <Box key={i} style={{ flexDirection: 'column', gap: 4 }}>
+        <Text style={{ fontSize: 19, color: '#1E4FA8', fontWeight: 'bold' }}>{item[0]}</Text>
+        <Text style={{ fontSize: 17, color: '#1A2230', lineHeight: 1.5 }}>{item[1]}</Text>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 130, left: 660, width: '560px', height: '448px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '22px 28px', flexDirection: 'column', gap: 16 }}>
+    <Text style={{ fontSize: 24, color: '#0E3F8C', fontWeight: 'bold' }}>一致性校验</Text>
+    {[
+      ['图与正文一致', '12 张 UML 图编号、标题与正文引用一一对应，负责人标注统一。'],
+      ['用例编号一致', 'UC01–UC07 在用例图、SSD、操作契约与任务表中编号一致。'],
+      ['分工全文一致', '每人绘制的图、负责的 SSD 与契约条目在目录、正文、任务表中保持一致。'],
+      ['格式符合模板', '操作契约按表 2、工作量按表 4，行标签覆盖任务与消息全部条目。'],
+    ].map((item, i) => (
+      <Box key={i} style={{ flexDirection: 'column', gap: 4 }}>
+        <Text style={{ fontSize: 19, color: '#1E4FA8', fontWeight: 'bold' }}>{item[0]}</Text>
+        <Text style={{ fontSize: 17, color: '#1A2230', lineHeight: 1.5 }}>{item[1]}</Text>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 598, left: 60, width: '1160px', height: '52px', background: '#0E3F8C', borderRadius: '8px', padding: '0px 24px', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 18, color: '#FFFFFF' }}>建模结果：7 个概念类 · 7 个用例 · 12 张 UML 图 · 32 条消息契约，形成可追踪、可验证的 OOA 文档体系。</Text>
+  </Box>
+
+  <Text style={{ position: 'absolute', bottom: 20, left: 60, fontSize: 14, color: '#8B97A8' }}>MediaOrganizer-Pro · OOA 汇报</Text>
+  <Text style={{ position: 'absolute', bottom: 20, right: 60, fontSize: 14, color: '#1E4FA8' }}>11</Text>
+</Slide>

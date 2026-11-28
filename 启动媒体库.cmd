@@ -1,3 +1,3 @@
 @echo off
 cd /d "%~dp0"
-start "" pyw -3 "%~dp0desktop_launcher.py"
+start "" "%~dp0.venv\Scripts\pythonw.exe" "%~dp0desktop_launcher.py"

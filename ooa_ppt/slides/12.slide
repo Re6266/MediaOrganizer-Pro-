@@ -1,0 +1,31 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', padding: '0px' }}>
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '120px', background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '8px', background: '#1E4FA8' }} />
+  <Image src="assets/image1.png" style={{ position: 'absolute', top: 28, left: 60, width: 260, height: 64, objectFit: 'contain' }} />
+  <Text style={{ position: 'absolute', top: 40, right: 60, fontSize: 20, color: '#FFFFFF', letterSpacing: 2 }}>THANK YOU</Text>
+
+  <Box style={{ position: 'absolute', top: 180, left: 60, width: '1160px', flexDirection: 'column', alignItems: 'center', gap: 24 }}>
+    <Text style={{ fontSize: 50, color: '#0E3F8C', fontWeight: 'bold', textAlign: 'center' }}>总结</Text>
+    <Text style={{ fontSize: 22, color: '#4A5568', textAlign: 'center', lineHeight: 1.6, width: '900px' }}>本次 OOA 从系统背景出发，建立了领域模型、用例模型、系统顺序图与操作契约，形成了可追踪、可验证的面向对象分析文档体系。</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 360, left: 180, width: '920px', flexDirection: 'row', justifyContent: 'space-between' }}>
+    {[
+      { n: '7', t: '概念类' },
+      { n: '7', t: '系统用例' },
+      { n: '12', t: 'UML 图' },
+      { n: '32', t: '消息契约' },
+    ].map((item, i) => (
+      <Box key={i} style={{ width: '200px', height: '150px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+        <Text style={{ fontSize: 56, color: '#1E4FA8', fontWeight: 'bold' }}>{item.n}</Text>
+        <Text style={{ fontSize: 20, color: '#4A5568' }}>{item.t}</Text>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 560, left: 60, width: '1160px', height: '2px', background: '#D6DCE5' }} />
+  <Box style={{ position: 'absolute', top: 600, left: 60, width: '1160px', flexDirection: 'row', justifyContent: 'space-between' }}>
+    <Text style={{ fontSize: 18, color: '#1A2230' }}>MediaOrganizer-Pro · 面向对象分析</Text>
+    <Text style={{ fontSize: 18, color: '#4A5568' }}>2024219110 第10组 · 任昕洁 / 李馨瑶 / 张璐 / 孙昊然</Text>
+  </Box>
+</Slide>

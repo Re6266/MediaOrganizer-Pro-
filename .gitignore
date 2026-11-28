@@ -27,3 +27,20 @@ temp/
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# 本地密钥配置（防止 DeepSeek API Key 被提交泄露）
+.env
+
+# 本地运行数据（数据库、缩略图、生成结果都不入库）
+data/
+
+# 演示稿缓存（可由源文件重建）
+ooa_ppt/.cache/
+ooa_ppt/.slidep/
+
+# 每周代码打包的 zip（内容与仓库重复）
+*.zip
+
+# 项目本地工作数据
+.workbuddy/
+

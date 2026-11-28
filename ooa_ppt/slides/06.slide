@@ -1,0 +1,33 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', padding: '0px' }}>
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '10px', background: '#1E4FA8' }} />
+  <Box style={{ position: 'absolute', top: 42, left: 60, width: '1160px', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+    <Text style={{ fontSize: 34, color: '#0E3F8C', fontWeight: 'bold' }}>用例模型 · 角色与七个用例</Text>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>02 / 用例模型</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 100, left: 60, width: '1160px', height: '2px', background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 120, left: 60, width: '740px', height: '500px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '16px', justifyContent: 'center' }}>
+    <Image src="assets/image6.png" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 120, left: 824, width: '396px', height: '500px', flexDirection: 'column', gap: 10 }}>
+    <Box style={{ height: '112px', background: '#E8EFF8', borderRadius: '10px', padding: '14px 20px', flexDirection: 'column', gap: 8 }}>
+      <Text style={{ fontSize: 21, color: '#0E3F8C', fontWeight: 'bold' }}>角色识别</Text>
+      <Text style={{ fontSize: 17, color: '#1A2230', lineHeight: 1.5 }}>一个主角色"普通用户"，摄影爱好者作为次角色并泛化到普通用户。</Text>
+    </Box>
+    <Box style={{ height: '140px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '14px 20px', flexDirection: 'column', gap: 6 }}>
+      <Text style={{ fontSize: 21, color: '#0E3F8C', fontWeight: 'bold' }}>七个用例</Text>
+      <Text style={{ fontSize: 16, color: '#1A2230', lineHeight: 1.5 }}>UC01 扫描 · UC02 检测 · UC03 浏览 · UC04 照片组 · UC05 合成 · UC06 来源追踪 · UC07 安全整理</Text>
+    </Box>
+    <Box style={{ height: '112px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', padding: '14px 20px', flexDirection: 'column', gap: 8 }}>
+      <Text style={{ fontSize: 21, color: '#0E3F8C', fontWeight: 'bold' }}>命名规范</Text>
+      <Text style={{ fontSize: 17, color: '#1A2230', lineHeight: 1.5 }}>角色用名词、用例用动词短语，不表示子用例。</Text>
+    </Box>
+    <Box style={{ height: '90px', background: '#0E3F8C', borderRadius: '10px', padding: '14px 20px', justifyContent: 'center' }}>
+      <Text style={{ fontSize: 18, color: '#FFFFFF', lineHeight: 1.5 }}>UC05–UC07 构成本项目核心功能链。</Text>
+    </Box>
+  </Box>
+
+  <Text style={{ position: 'absolute', bottom: 20, left: 60, fontSize: 14, color: '#8B97A8' }}>MediaOrganizer-Pro · OOA 汇报</Text>
+  <Text style={{ position: 'absolute', bottom: 20, right: 60, fontSize: 14, color: '#1E4FA8' }}>06</Text>
+</Slide>

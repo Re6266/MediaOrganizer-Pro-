@@ -1,0 +1,45 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', padding: '0px' }}>
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '10px', background: '#1E4FA8' }} />
+  <Box style={{ position: 'absolute', top: 42, left: 60, width: '1160px', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+    <Text style={{ fontSize: 34, color: '#0E3F8C', fontWeight: 'bold' }}>操作契约 · 消息的可编程定义</Text>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>03 / SSD 与操作契约</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 100, left: 60, width: '1160px', height: '2px', background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 126, left: 60, width: '1160px', height: '44px', background: '#E8EFF8', borderRadius: '8px', padding: '0px 24px', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 17, color: '#0E3F8C' }}>每个 SSD 消息都对应一张操作契约表，按模板表 2 填写：系统事件、交叉引用、前置条件、后置条件四项。</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 194, left: 60, width: '1160px', background: '#FFFFFF', border: '1px solid #D6DCE5', borderRadius: '10px', flexDirection: 'column' }}>
+    <Box style={{ height: '52px', background: '#0E3F8C', borderRadius: '10px 10px 0 0', flexDirection: 'row', alignItems: 'center', padding: '0px 24px' }}>
+      <Text style={{ fontSize: 20, color: '#FFFFFF', fontWeight: 'bold' }}>示例：UC01 扫描本地媒体 — StartScan 消息的操作契约</Text>
+    </Box>
+    {[
+      { k: '系统事件', v: 'StartScan(dirPath)' },
+      { k: '交叉引用', v: 'UC01 扫描本地媒体（该消息对应的用例）' },
+      { k: '前置条件', v: '目录路径有效且可读取' },
+      { k: '后置条件', v: '① 一个扫描任务对象被创建；② 扫描任务与被选目录建立关联；③ 任务状态属性初始化为"进行中"' },
+    ].map((row, i) => (
+      <Box key={i} style={{ height: i === 3 ? '84px' : '62px', flexDirection: 'row', borderTop: '1px solid #E5E7EB' }}>
+        <Box style={{ width: '180px', background: '#F0F5FC', padding: '14px 24px', justifyContent: 'center' }}>
+          <Text style={{ fontSize: 18, color: '#0E3F8C', fontWeight: 'bold' }}>{row.k}</Text>
+        </Box>
+        <Box style={{ width: '980px', padding: '14px 24px', justifyContent: 'center' }}>
+          <Text style={{ fontSize: 18, color: '#1A2230', lineHeight: 1.5 }}>{row.v}</Text>
+        </Box>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 586, left: 60, width: '1160px', flexDirection: 'row', gap: 20 }}>
+    <Box style={{ width: '570px', height: '66px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '8px', padding: '0px 20px', justifyContent: 'center' }}>
+      <Text style={{ fontSize: 17, color: '#1A2230' }}>7 张 SSD · 32 条消息 · 32 张操作契约表，逐条对应。</Text>
+    </Box>
+    <Box style={{ width: '570px', height: '66px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '8px', padding: '0px 20px', justifyContent: 'center' }}>
+      <Text style={{ fontSize: 17, color: '#1A2230' }}>后置条件写清对象创建、属性修改与关联建立，可验证、可追踪。</Text>
+    </Box>
+  </Box>
+
+  <Text style={{ position: 'absolute', bottom: 20, left: 60, fontSize: 14, color: '#8B97A8' }}>MediaOrganizer-Pro · OOA 汇报</Text>
+  <Text style={{ position: 'absolute', bottom: 20, right: 60, fontSize: 14, color: '#1E4FA8' }}>08</Text>
+</Slide>

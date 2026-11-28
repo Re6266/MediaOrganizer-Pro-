@@ -1,0 +1,34 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', padding: '0px' }}>
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: '1280px', height: '10px', background: '#1E4FA8' }} />
+  <Box style={{ position: 'absolute', top: 42, left: 60, width: '1160px', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+    <Text style={{ fontSize: 34, color: '#0E3F8C', fontWeight: 'bold' }}>四人分工与工作量统计</Text>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>04 / 分工与工作量</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 100, left: 60, width: '1160px', height: '2px', background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 128, left: 60, width: '1160px', height: '44px', background: '#E8EFF8', borderRadius: '8px', padding: '0px 24px', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 17, color: '#0E3F8C' }}>按模板表 4 统计四类任务：角色识别/用例识别/用例图、用例_1–7、消息_1–32、流程 1–3，四人分工均衡且全文一致。</Text>
+  </Box>
+
+  {[
+    { name: '任昕洁', role: '组长', color: '#0E3F8C', items: ['领域模型类图与关系说明（图 4）', '活动图流程 3 评审与全流程校验', 'SSD 统筹：UC04、UC05', 'UC05–UC07 核心功能链契约补充'] },
+    { name: '李馨瑶', role: '组员 1', color: '#1E4FA8', items: ['活动图流程 1：扫描与索引（图 1）', '元数据相关概念类补充', 'SSD：UC01、UC06', '日常照片管理者情境补充'] },
+    { name: '张璐', role: '组员 2', color: '#3D7BD9', items: ['活动图流程 2：检测与分组（图 2）', '概念类与关系定义', 'SSD：UC02、UC07', '操作契约编写与格式统一'] },
+    { name: '孙昊然', role: '组员 3', color: '#5B8FE0', items: ['活动图流程 3：浏览与整理（图 3）', '角色识别与用例识别主责', '系统级用例图（图 5）与 SSD：UC03', '照片组与整理相关概念类补充'] },
+  ].map((person, i) => (
+    <Box key={i} style={{ position: 'absolute', top: 194 + i * 112, left: 60, width: '1160px', height: '100px', background: '#F7F9FC', border: '1px solid #D6DCE5', borderRadius: '10px', flexDirection: 'row', alignItems: 'center', padding: '0px 24px', gap: 24 }}>
+      <Box style={{ width: '130px', height: '64px', background: person.color, borderRadius: '8px', justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={{ fontSize: 22, color: '#FFFFFF', fontWeight: 'bold' }}>{person.name}</Text>
+        <Text style={{ fontSize: 13, color: '#E8EFF8' }}>{person.role}</Text>
+      </Box>
+      <Box style={{ width: '980px', flexDirection: 'column', gap: 6 }}>
+        {person.items.map((item, j) => (
+          <Text key={j} style={{ fontSize: 16, color: '#1A2230' }}>· {item}</Text>
+        ))}
+      </Box>
+    </Box>
+  ))}
+
+  <Text style={{ position: 'absolute', bottom: 20, left: 60, fontSize: 14, color: '#8B97A8' }}>MediaOrganizer-Pro · OOA 汇报</Text>
+  <Text style={{ position: 'absolute', bottom: 20, right: 60, fontSize: 14, color: '#1E4FA8' }}>10</Text>
+</Slide>
