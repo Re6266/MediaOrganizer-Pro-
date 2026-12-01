@@ -191,6 +191,66 @@ class ScanTests(unittest.TestCase):
         self.assertEqual((second['success'], second['failed']), (1, 0))
         self.assertEqual(len(database.get_all_media()), 2)
 
+    def test_folder_dialog_rejects_non_default_desktop_fast_and_handles_default_desktop(self):
+        from types import SimpleNamespace
+        from modules import folder_dialog
+
+        with patch.object(folder_dialog.sys, 'platform', 'win32'), \
+                patch.object(folder_dialog, '_get_desktop_identity', return_value=('WinSta0', 'exebox-isolated')), \
+                patch.object(folder_dialog.subprocess, 'run') as mocked_run:
+            with self.assertRaisesRegex(RuntimeError, '非用户默认桌面'):
+                folder_dialog.choose_folder()
+            mocked_run.assert_not_called()
+
+        with patch.object(folder_dialog.sys, 'platform', 'win32'), \
+                patch.object(folder_dialog, '_get_desktop_identity', return_value=('WinSta0', 'Default')), \
+                patch.object(
+                    folder_dialog.subprocess,
+                    'run',
+                    return_value=SimpleNamespace(
+                        returncode=0,
+                        stdout=json.dumps(['C:\\照片\\demo'], ensure_ascii=False).encode('utf-8'),
+                        stderr=b'',
+                    ),
+                ):
+            self.assertEqual(folder_dialog.choose_folder(), 'C:\\照片\\demo')
+
+        with patch.object(folder_dialog.sys, 'platform', 'win32'), \
+                patch.object(folder_dialog, '_get_desktop_identity', return_value=('WinSta0', 'Default')), \
+                patch.object(
+                    folder_dialog.subprocess,
+                    'run',
+                    return_value=SimpleNamespace(returncode=0, stdout=b'[]', stderr=b''),
+                ):
+            self.assertEqual(folder_dialog.choose_folder(), '')
+
+    def test_page1_web_folder_browser_picks_chinese_dir_and_scans(self):
+        from streamlit.testing.v1 import AppTest
+
+        cn_dir = self.source / '中文照片目录'
+        cn_dir.mkdir()
+        Image.new('RGB', (48, 36), 'green').save(cn_dir / '样图.png')
+
+        at = AppTest.from_file('pages/1_本地媒体扫描.py', default_timeout=10).run()
+        self.assertFalse(at.exception)
+
+        # 验证“网页内浏览目录”可展开、选定中文子目录、自动收起并回填扫描路径
+        at.session_state['web_browse_dir'] = str(self.source.resolve())
+        toggle_btn = [b for b in at.button if (b.key or '') == 'web_dir_toggle'][0]
+        toggle_btn.click().run()
+        sub_sel = [s for s in at.selectbox if (s.key or '') == 'web_dir_sub_sel'][0]
+        sub_sel.set_value(cn_dir).run()
+        use_sub_btn = [b for b in at.button if (b.key or '') == 'web_dir_use_sub'][0]
+        use_sub_btn.click().run()
+        self.assertFalse(at.exception)
+        self.assertFalse(at.session_state['web_browse_open'])
+        self.assertEqual(at.session_state['scan_folder_path'], str(cn_dir.resolve()))
+
+        scan_btn = [b for b in at.button if b.label == '开始扫描'][0]
+        scan_btn.click().run()
+        self.assertFalse(at.exception)
+        self.assertTrue(any('成功 1 个，失败 0 个' in s.value for s in at.success))
+
 
 if __name__ == '__main__':
     unittest.main()

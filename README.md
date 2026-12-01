@@ -16,20 +16,27 @@ AI 最佳瞬间合成、结果来源追踪和安全整理仍在后续计划中�
 
 ## 运行方式
 
-建议使用 Python 3.10 或更高版本：
+建议使用 Python 3.10 或更高版本；**请从已登录的本机 Windows PowerShell（处于用户默认桌面 `WinSta0\Default`）启动集成应用**，否则「本地媒体扫描 → 选择文件夹」的系统选择弹窗将无法显示到当前桌面：
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-streamlit run app.py
+# 若尚未安装依赖（第2周视频元数据读取需要 pymediainfo）：
+pip install -r requirements.txt -r requirements-week2.txt
+
+# 推荐集成版统一入口（从项目根目录执行）：
+python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8513
 ```
+
+> 说明：
+> - 若服务是从隔离桌面/无界面后台会话（如 `exebox-*`、`CodexSandboxDesktop-*`）启动，点击「选择文件夹」会立即拦截并提示如何从本机终端重启，避免页面长时间假死；此时仍可直接在下方「文件夹路径」输入框手动填写目录后点击「开始扫描」。
+> - 根目录的 `启动媒体库.cmd` 与 `desktop_launcher.py` 启动的是第 2 周独立入口 `预览主页.py`（且依赖 `.venv\Scripts\pythonw.exe`），与当前第 1–6 周集成多页入口 `app.py` 不同，集成验收请以 `app.py` 为准。
 
 浏览器打开终端显示的本地地址后，可从侧边栏进入：
 
 - 本地媒体扫描
 - 重复检测
 - 媒体浏览与照片组
+- AI合成
+- 结果管理与选片
 
 ## 界面与设计原型
 

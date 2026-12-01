@@ -61,7 +61,27 @@ class AIComposition:
     prompt: Optional[str] = None
     model_name: Optional[str] = None
     error_message: Optional[str] = None
+    version_no: int = 1
+    parent_composition_id: Optional[int] = None
+    operation_type: str = "fusion"
+    user_instruction: str = ""
+    params_json: str = "{}"
     created_at: Optional[str] = None
+
+
+@dataclass
+class UserPreference:
+    """用户选片与合成偏好"""
+
+    target_key: str
+    media_id: Optional[int] = None
+    is_favorite: bool = False
+    selection_status: str = "unset"
+    preferred_role: str = ""
+    preference_note: str = ""
+    explicit_settings: str = "{}"
+    id: Optional[int] = None
+    updated_at: Optional[str] = None
 
 
 @dataclass

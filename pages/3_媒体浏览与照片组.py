@@ -129,3 +129,10 @@ for group in manual_groups:
         if col_b.button("移除", key=f"remove_{group['group_id']}_{member['id']}"):
             remove_group_member(group['group_id'], member['id'])
             st.rerun()
+
+st.divider()
+section_label("AI 合成与智能选片入口", "已对接第 5–6 周流程")
+st.info(
+    "人工照片组与转换后的候选组可直接前往左侧「4 AI 合成」进行融合，"
+    "并在「5 结果管理与选片」完成质量评分、版本追踪与收藏/保留/忽略偏好设置。"
+)

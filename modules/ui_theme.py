@@ -6,9 +6,9 @@
 
 import streamlit as st
 
-# 与 prototype/MediaOrganizer-Pro-浅色简洁版.html 的 :root 一致
+# 与 prototype/MediaOrganizer-Pro-浅色简洁版.html 的 :root 一致（适当加深辅助色提升可读性）
 INK = "#24332f"
-MUTED = "#909996"
+MUTED = "#566660"
 GREEN = "#27836a"
 GREEN_DARK = "#176850"
 MINT = "#e8f3ed"
@@ -16,18 +16,18 @@ LINE = "#e8ece9"
 BG = "#f6f8f7"
 WHITE = "#ffffff"
 SHADOW = "0 8px 28px rgba(38,59,46,.06)"
-LINE_SOFT = "#e2e8e3"
+LINE_SOFT = "#dde5df"
 
 _CSS = """
 <style>
 :root {
   --mo-ink: #24332f;
-  --mo-muted: #909996;
+  --mo-muted: #566660;
   --mo-green: #27836a;
   --mo-green-dark: #176850;
   --mo-mint: #e8f3ed;
   --mo-line: #e8ece9;
-  --mo-line-soft: #e2e8e3;
+  --mo-line-soft: #dde5df;
   --mo-bg: #f6f8f7;
   --mo-white: #ffffff;
   --mo-shadow: 0 8px 28px rgba(38,59,46,.06);
@@ -42,16 +42,16 @@ html, body, .stApp, [data-testid="stAppViewContainer"] {
 }
 [data-testid="stHeader"] { background: transparent !important; }
 #MainMenu, footer { visibility: hidden; }
-.block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1500px; }
+.block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1420px; }
 
-/* 标题层级：h1 26/600，h2 17/600，h3 14 */
+/* 标题层级 */
 h1, h2, h3, h4, h5 { color: var(--mo-ink) !important; }
-h1 { font-size: 26px !important; font-weight: 600 !important; letter-spacing: -.6px; }
-h2 { font-size: 17px !important; font-weight: 600 !important; }
-h3 { font-size: 14px !important; font-weight: 600 !important; }
+h1 { font-size: 26px !important; font-weight: 600 !important; letter-spacing: -.4px; }
+h2 { font-size: 18px !important; font-weight: 600 !important; }
+h3 { font-size: 15px !important; font-weight: 600 !important; }
 p, li, label, span, div { color: var(--mo-ink); }
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
-  color: var(--mo-muted) !important; font-size: 11px !important; line-height: 1.9;
+  color: var(--mo-muted) !important; font-size: 13px !important; line-height: 1.65;
 }
 
 /* 侧边栏：白底 + 右侧细线 */
@@ -60,13 +60,13 @@ p, li, label, span, div { color: var(--mo-ink); }
   border-right: 1px solid var(--mo-line);
   box-shadow: none !important;
 }
-[data-testid="stSidebar"] * { color: #5f7266; }
+[data-testid="stSidebar"] * { color: #3d4f47; }
 [data-testid="stSidebarNav"] { padding-top: 10px; }
-[data-testid="stSidebarNav"] ul { gap: 3px; }
+[data-testid="stSidebarNav"] ul { gap: 4px; }
 [data-testid="stSidebarNav"] a {
   border-radius: 7px !important;
-  padding: 8px 12px;
-  font-size: 12px;
+  padding: 9px 12px;
+  font-size: 13px;
   font-weight: 500;
   transition: background .18s, color .18s;
 }
@@ -78,37 +78,59 @@ p, li, label, span, div { color: var(--mo-ink); }
   color: var(--mo-green-dark) !important; font-weight: 600;
 }
 
-/* 按钮：白底细边 / 主按钮绿底 */
+/* 按钮：白底细边 / 主按钮绿底白字（兼容普通按钮与表单提交按钮，保证子元素 p/span 也为纯白） */
 .stButton > button, .stFormSubmitButton > button, .stDownloadButton > button,
-button[data-testid="baseButton-secondary"], button[data-testid="baseButton-primary"] {
+button[data-testid="baseButton-secondary"], button[data-testid="baseButton-primary"],
+button[data-testid="stBaseButton-secondary"], button[data-testid="stBaseButton-primary"],
+button[data-testid="stBaseButton-secondaryFormSubmit"], button[data-testid="stBaseButton-primaryFormSubmit"] {
   border-radius: 7px !important;
-  border: 1px solid #dde5df !important;
+  border: 1px solid #d5e0d8 !important;
   background: var(--mo-white) !important;
   color: var(--mo-ink) !important;
-  font-size: 12px !important;
+  font-size: 13px !important;
   font-weight: 500 !important;
   box-shadow: none !important;
   min-height: 38px;
   transition: background .18s, border-color .18s;
 }
 .stButton > button:hover, .stFormSubmitButton > button:hover,
-button[data-testid="baseButton-secondary"]:hover, button[data-testid="baseButton-primary"]:hover {
-  background: #f7faf7 !important;
-  border-color: #cadbd0 !important;
+button[data-testid="baseButton-secondary"]:hover, button[data-testid="stBaseButton-secondary"]:hover,
+button[data-testid="stBaseButton-secondaryFormSubmit"]:hover {
+  background: #f4f8f5 !important;
+  border-color: #b7ccc0 !important;
   color: var(--mo-green-dark) !important;
 }
 .stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"],
-button[data-testid="baseButton-primary"] {
+button[data-testid="baseButton-primary"], button[data-testid="stBaseButton-primary"],
+button[data-testid="stBaseButton-primaryFormSubmit"] {
   background: var(--mo-green) !important;
   border-color: var(--mo-green) !important;
-  color: #fff !important;
-  font-weight: 500 !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+.stButton > button[kind="primary"] p, .stButton > button[kind="primary"] span,
+.stFormSubmitButton > button[kind="primary"] p, .stFormSubmitButton > button[kind="primary"] span,
+button[data-testid="baseButton-primary"] p, button[data-testid="baseButton-primary"] span,
+button[data-testid="stBaseButton-primary"] p, button[data-testid="stBaseButton-primary"] span,
+button[data-testid="stBaseButton-primaryFormSubmit"] p, button[data-testid="stBaseButton-primaryFormSubmit"] span {
+  color: #ffffff !important;
 }
 .stButton > button[kind="primary"]:hover, .stFormSubmitButton > button[kind="primary"]:hover,
-button[data-testid="baseButton-primary"]:hover {
+button[data-testid="baseButton-primary"]:hover, button[data-testid="stBaseButton-primary"]:hover,
+button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
   background: var(--mo-green-dark) !important;
   border-color: var(--mo-green-dark) !important;
-  color: #fff !important;
+  color: #ffffff !important;
+}
+.stButton > button[kind="primary"]:hover p, .stButton > button[kind="primary"]:hover span,
+.stFormSubmitButton > button[kind="primary"]:hover p, .stFormSubmitButton > button[kind="primary"]:hover span,
+button[data-testid="baseButton-primary"]:hover p, button[data-testid="baseButton-primary"]:hover span,
+button[data-testid="stBaseButton-primary"]:hover p, button[data-testid="stBaseButton-primary"]:hover span,
+button[data-testid="stBaseButton-primaryFormSubmit"]:hover p, button[data-testid="stBaseButton-primaryFormSubmit"]:hover span {
+  color: #ffffff !important;
+}
+.stButton > button:disabled, .stFormSubmitButton > button:disabled {
+  opacity: 0.55 !important;
 }
 .stButton > button:focus-visible, .stFormSubmitButton > button:focus-visible {
   outline: 3px solid #67b49b !important; outline-offset: 2px;
@@ -120,7 +142,7 @@ input, textarea, [data-baseweb="input"], [data-baseweb="textarea"],
   border-radius: 7px !important;
   border: 1px solid var(--mo-line-soft) !important;
   background: var(--mo-white) !important;
-  color: #5d7465 !important;
+  color: var(--mo-ink) !important;
   box-shadow: none !important;
 }
 input:focus, textarea:focus, [data-baseweb="input"]:focus-within,
@@ -135,7 +157,7 @@ input:focus, textarea:focus, [data-baseweb="input"]:focus-within,
 [data-baseweb="tag"] span { color: var(--mo-green-dark) !important; font-weight: 500; }
 [data-baseweb="popover"], [data-baseweb="menu"] { border-radius: 8px !important; }
 label, .stSelectbox label, .stTextInput label, .stMultiSelect label, .stSlider label {
-  font-weight: 500 !important; font-size: 12px !important; color: #6a7f73 !important;
+  font-weight: 500 !important; font-size: 13px !important; color: #364941 !important;
 }
 
 /* 指标卡：白卡 + 细边 + 极淡投影 */
@@ -144,15 +166,15 @@ label, .stSelectbox label, .stTextInput label, .stMultiSelect label, .stSlider l
   border: 1px solid var(--mo-line);
   border-radius: 10px;
   box-shadow: var(--mo-shadow);
-  padding: 16px 18px;
+  padding: 14px 16px;
 }
 [data-testid="stMetricLabel"] p {
-  font-size: 10px !important; font-weight: 500 !important;
-  color: var(--mo-muted) !important; letter-spacing: .2px;
+  font-size: 12px !important; font-weight: 500 !important;
+  color: var(--mo-muted) !important;
 }
 [data-testid="stMetricValue"] {
   color: var(--mo-ink) !important; font-weight: 600 !important;
-  font-size: 22px !important; line-height: 1.3; letter-spacing: -.7px;
+  font-size: 22px !important; line-height: 1.3; letter-spacing: -.5px;
 }
 
 /* 折叠面板 */
@@ -162,24 +184,25 @@ label, .stSelectbox label, .stTextInput label, .stMultiSelect label, .stSlider l
   background: var(--mo-white) !important;
   box-shadow: var(--mo-shadow);
 }
-[data-testid="stExpander"] summary { font-weight: 500 !important; font-size: 12px !important; }
+[data-testid="stExpander"] summary { font-weight: 500 !important; font-size: 13px !important; color: var(--mo-ink) !important; }
 [data-testid="stExpander"] summary:hover { color: var(--mo-green-dark) !important; }
 
-/* 图片：圆角，无硬边 */
+/* 图片：圆角，保持比例不裁剪 */
 [data-testid="stImage"] img {
   border-radius: 9px !important;
   border: 1px solid var(--mo-line);
   box-shadow: var(--mo-shadow);
+  object-fit: contain;
 }
 
-/* 提示条：浅绿 notice 风格 */
+/* 提示条：浅绿 notice 风格，文字加深更易读 */
 [data-testid="stAlert"] {
   border-radius: 8px !important;
-  border: 1px solid #e0eade !important;
+  border: 1px solid #d6e4d5 !important;
   background: #edf4eb !important;
   box-shadow: none;
 }
-[data-testid="stAlert"] p { color: #6d8a65 !important; font-size: 11px !important; line-height: 1.8; }
+[data-testid="stAlert"] p { color: #2b4439 !important; font-size: 13px !important; line-height: 1.65; }
 [data-testid="stNotification"] { border-radius: 9px !important; }
 
 /* 表格 */
@@ -200,21 +223,111 @@ hr { border-color: var(--mo-line) !important; border-width: 1px !important; opac
 /* 代码块与路径展示 */
 code, pre, .stCode { border-radius: 7px !important; }
 pre { border: 1px solid var(--mo-line) !important; background: #f7f9f7 !important; }
-code { color: #4c8064 !important; background: #f1f5ef !important; }
+code { color: #2d624a !important; background: #eef4ef !important; }
 
 /* 标签页 */
-[data-testid="stTabs"] button { font-size: 12px; font-weight: 500; }
+[data-testid="stTabs"] button { font-size: 14px !important; font-weight: 600 !important; }
 [data-testid="stTabs"] [aria-selected="true"] { color: var(--mo-green-dark) !important; }
 
 /* 复选框 / 单选框 */
 [data-testid="stCheckbox"] label span, [data-testid="stRadio"] label span {
-  font-size: 12px !important;
+  font-size: 13px !important;
+  color: var(--mo-ink) !important;
 }
 [data-baseweb="checkbox"] [aria-checked="true"] > div,
 [data-baseweb="radio"] [aria-checked="true"] > div {
   background-color: var(--mo-green) !important; border-color: var(--mo-green) !important;
 }
 [data-testid="stToast"] { border-radius: 9px !important; border: 1px solid var(--mo-line) !important; }
+
+/* 弹窗：浅色白底、高对比文字、限制图片高度避免撑爆视口 */
+[data-testid="stDialog"] [role="dialog"] {
+  background: var(--mo-white) !important;
+  color: var(--mo-ink) !important;
+  border: 1px solid var(--mo-line) !important;
+  border-radius: 12px !important;
+}
+[data-testid="stDialog"] [role="dialog"] h1,
+[data-testid="stDialog"] [role="dialog"] h2,
+[data-testid="stDialog"] [role="dialog"] h3,
+[data-testid="stDialog"] [role="dialog"] p,
+[data-testid="stDialog"] [role="dialog"] span,
+[data-testid="stDialog"] [role="dialog"] div {
+  color: var(--mo-ink);
+}
+[data-testid="stDialog"] [data-testid="stImage"] img {
+  max-height: 46vh !important;
+  width: auto !important;
+  max-width: 100% !important;
+  margin: 0 auto !important;
+  display: block !important;
+}
+[data-testid="stDialog"] [role="dialog"] button[aria-label="Close"] {
+  color: var(--mo-ink) !important;
+  background: #edf2ee !important;
+  border: 1px solid var(--mo-line) !important;
+  border-radius: 999px !important;
+  opacity: 1 !important;
+}
+[data-testid="stDialog"] [role="dialog"] button[aria-label="Close"]:hover {
+  background: #dce7df !important;
+}
+[data-testid="stDialog"] [role="dialog"] button[aria-label="Close"] svg {
+  fill: var(--mo-ink) !important;
+  color: var(--mo-ink) !important;
+}
+input::placeholder,
+textarea::placeholder {
+  color: #6b7b74 !important;
+  opacity: 1 !important;
+}
+[data-testid="stPopover"] button,
+[data-testid="stPopoverButton"] {
+  background: var(--mo-white) !important;
+  color: var(--mo-ink) !important;
+  border: 1px solid var(--mo-line) !important;
+  border-radius: 9px !important;
+}
+[data-testid="stPopover"] button *,
+[data-testid="stPopoverButton"] * {
+  color: var(--mo-ink) !important;
+  fill: var(--mo-ink) !important;
+}
+[data-baseweb="popover"],
+[data-baseweb="popover"] > div,
+[data-testid="stPopoverBody"],
+[data-baseweb="menu"],
+[data-baseweb="menu"] > div,
+[data-baseweb="menu"] ul,
+[data-baseweb="menu"] li,
+ul[role="listbox"],
+ul[role="listbox"] li,
+[role="option"],
+[data-testid="stToast"],
+[data-testid="stToast"] > div {
+  background: var(--mo-white) !important;
+  background-color: var(--mo-white) !important;
+  color: var(--mo-ink) !important;
+}
+[data-baseweb="popover"],
+[data-baseweb="menu"],
+ul[role="listbox"] {
+  border: 1px solid var(--mo-line) !important;
+}
+[data-baseweb="menu"] li:hover,
+[data-baseweb="menu"] [aria-selected="true"],
+[role="option"]:hover,
+[role="option"][aria-selected="true"] {
+  background: var(--mo-green-tint) !important;
+  background-color: var(--mo-green-tint) !important;
+}
+[data-baseweb="popover"] *,
+[data-baseweb="menu"] *,
+ul[role="listbox"] *,
+[role="option"] *,
+[data-testid="stToast"] * {
+  color: var(--mo-ink) !important;
+}
 </style>
 """
 
@@ -226,30 +339,33 @@ def apply_theme(page_title, page_icon="🗂️", layout="wide"):
 
 
 def page_header(eyebrow, title, subtitle=""):
-    """页面头：绿色导语 + 26px 标题 + 灰色副标题（对应原型 .page-heading）。"""
+    """页面头：可选导语 + 26px 标题 + 清晰副标题。"""
+    eyebrow_html = (
+        f'<div style="font-size:11px;font-weight:600;letter-spacing:1.4px;'
+        f'color:#4e7762;margin-bottom:6px">{eyebrow}</div>'
+    ) if eyebrow else ""
     subtitle_html = (
-        f'<div style="font-size:11px;color:{MUTED};line-height:1.9;margin-top:8px;'
-        f'max-width:760px">{subtitle}</div>'
+        f'<div style="font-size:14px;color:{MUTED};line-height:1.65;margin-top:6px;'
+        f'max-width:820px">{subtitle}</div>'
     ) if subtitle else ""
     st.markdown(
-        f'<div style="margin-bottom:26px">'
-        f'<div style="font-size:10px;font-weight:600;letter-spacing:2px;'
-        f'color:#6b9375;margin-bottom:10px">{eyebrow}</div>'
-        f'<div style="font-size:26px;font-weight:600;letter-spacing:-.6px;'
-        f'line-height:1.4;color:{INK}">{title}</div>'
+        f'<div style="margin-bottom:20px">'
+        f'{eyebrow_html}'
+        f'<div style="font-size:26px;font-weight:600;letter-spacing:-.4px;'
+        f'line-height:1.35;color:{INK}">{title}</div>'
         f'{subtitle_html}</div>',
         unsafe_allow_html=True,
     )
 
 
 def section_label(text, hint=""):
-    """区块小标题：14px 标题 + 右侧 10px 说明（对应原型 .section-title）。"""
+    """区块小标题：标题独占一行绝不被长说明挤断，说明文字自然置于下方。"""
     hint_html = (
-        f'<span style="font-size:10px;color:#a2ada4;margin-left:12px">{hint}</span>'
+        f'<div style="font-size:13px;color:{MUTED};line-height:1.6;margin-top:4px">{hint}</div>'
     ) if hint else ""
     st.markdown(
-        f'<div style="display:flex;align-items:baseline;margin:30px 0 14px">'
-        f'<span style="font-size:14px;font-weight:600;color:{INK}">{text}</span>'
+        f'<div style="margin:22px 0 12px">'
+        f'<div style="font-size:17px;font-weight:600;line-height:1.4;color:{INK}">{text}</div>'
         f'{hint_html}</div>',
         unsafe_allow_html=True,
     )

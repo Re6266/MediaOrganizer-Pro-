@@ -124,11 +124,72 @@ def init_database():
                 prompt TEXT,
                 model_name TEXT,
                 error_message TEXT,
+                version_no INTEGER NOT NULL DEFAULT 1,
+                parent_composition_id INTEGER,
+                operation_type TEXT NOT NULL DEFAULT 'fusion',
+                user_instruction TEXT NOT NULL DEFAULT '',
+                params_json TEXT NOT NULL DEFAULT '{}',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
 
                 FOREIGN KEY (group_id)
-                    REFERENCES photo_groups(group_id)
+                    REFERENCES photo_groups(group_id),
+                FOREIGN KEY (parent_composition_id)
+                    REFERENCES ai_compositions(composition_id)
             )
+        """)
+
+        # 兼容旧版数据库：为 ai_compositions 补充版本链与结构化参数字段
+        comp_columns = _get_columns(cursor, "ai_compositions")
+        if "version_no" not in comp_columns:
+            cursor.execute("""
+                ALTER TABLE ai_compositions
+                ADD COLUMN version_no INTEGER NOT NULL DEFAULT 1
+            """)
+        if "parent_composition_id" not in comp_columns:
+            cursor.execute("""
+                ALTER TABLE ai_compositions
+                ADD COLUMN parent_composition_id INTEGER
+            """)
+        if "operation_type" not in comp_columns:
+            cursor.execute("""
+                ALTER TABLE ai_compositions
+                ADD COLUMN operation_type TEXT NOT NULL DEFAULT 'fusion'
+            """)
+        if "user_instruction" not in comp_columns:
+            cursor.execute("""
+                ALTER TABLE ai_compositions
+                ADD COLUMN user_instruction TEXT NOT NULL DEFAULT ''
+            """)
+        if "params_json" not in comp_columns:
+            cursor.execute("""
+                ALTER TABLE ai_compositions
+                ADD COLUMN params_json TEXT NOT NULL DEFAULT '{}'
+            """)
+
+        cursor.execute("""
+            UPDATE ai_compositions
+            SET version_no = 1
+            WHERE version_no IS NULL OR version_no < 1
+        """)
+        cursor.execute("""
+            UPDATE ai_compositions
+            SET operation_type = 'fusion'
+            WHERE operation_type IS NULL OR operation_type = ''
+        """)
+        cursor.execute("""
+            UPDATE ai_compositions
+            SET user_instruction = ''
+            WHERE user_instruction IS NULL
+        """)
+        cursor.execute("""
+            UPDATE ai_compositions
+            SET params_json = '{}'
+            WHERE params_json IS NULL OR params_json = ''
+        """)
+        cursor.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_compositions_active_parent
+            ON ai_compositions(parent_composition_id)
+            WHERE parent_composition_id IS NOT NULL AND status != 'failed'
         """)
 
         # 5. AI 合成来源表
@@ -158,6 +219,37 @@ def init_database():
                 status TEXT NOT NULL,
                 description TEXT,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # 7. 照片技术质量评分明细表（第6周 F15）
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS photo_quality_details (
+                media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+                source_size INTEGER NOT NULL,
+                source_mtime_ns INTEGER NOT NULL,
+                algorithm TEXT NOT NULL,
+                details TEXT NOT NULL,
+                analyzed_at TEXT NOT NULL
+            )
+        """)
+
+        # 8. 用户选片偏好表（第6周 F16）
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS user_preferences (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_key TEXT NOT NULL UNIQUE,
+                media_id INTEGER UNIQUE,
+                is_favorite INTEGER NOT NULL DEFAULT 0,
+                selection_status TEXT NOT NULL DEFAULT 'unset',
+                preferred_role TEXT NOT NULL DEFAULT '',
+                preference_note TEXT NOT NULL DEFAULT '',
+                explicit_settings TEXT NOT NULL DEFAULT '{}',
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (media_id)
+                    REFERENCES media(id)
+                    ON DELETE CASCADE
             )
         """)
 
@@ -315,22 +407,41 @@ def create_ai_composition(
     group_id,
     mode,
     prompt=None,
-    model_name=None
+    model_name=None,
+    version_no=1,
+    parent_composition_id=None,
+    operation_type="fusion",
+    user_instruction="",
+    params_json="{}",
 ):
     """创建 AI 合成任务"""
 
     if mode not in ("automatic", "manual"):
         raise ValueError("合成模式必须是 automatic 或 manual")
+    if int(version_no) < 1:
+        raise ValueError("版本号必须大于等于 1")
 
     conn = get_connection()
 
     try:
         cursor = conn.cursor()
         cursor.execute("""
-            INSERT INTO ai_compositions
-            (group_id, mode, prompt, model_name)
-            VALUES (?, ?, ?, ?)
-        """, (group_id, mode, prompt, model_name))
+            INSERT INTO ai_compositions (
+                group_id, mode, prompt, model_name, version_no,
+                parent_composition_id, operation_type, user_instruction, params_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            group_id,
+            mode,
+            prompt,
+            model_name,
+            int(version_no),
+            parent_composition_id,
+            operation_type or "fusion",
+            user_instruction or "",
+            params_json or "{}",
+        ))
 
         conn.commit()
         return cursor.lastrowid
