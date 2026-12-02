@@ -231,7 +231,7 @@ class ScanTests(unittest.TestCase):
         cn_dir.mkdir()
         Image.new('RGB', (48, 36), 'green').save(cn_dir / '样图.png')
 
-        at = AppTest.from_file('pages/1_本地媒体扫描.py', default_timeout=10).run()
+        at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / 'pages' / '1_本地媒体扫描.py'), default_timeout=10).run()
         self.assertFalse(at.exception)
 
         # 验证“网页内浏览目录”可展开、选定中文子目录、自动收起并回填扫描路径

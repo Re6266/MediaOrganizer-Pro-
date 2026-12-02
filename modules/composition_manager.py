@@ -22,6 +22,7 @@ import json
 from pathlib import Path
 import shutil
 import sqlite3
+import tempfile
 import uuid
 
 from PIL import Image, UnidentifiedImageError
@@ -687,6 +688,170 @@ def record_failed_composition(
                     [(comp_id, mid, ftype, int(sel)) for mid, ftype, sel, _ in normalized_sources],
                 )
     return get_composition_detail(comp_id)
+
+
+def preview_regeneration(
+    parent_composition_id,
+    *,
+    mode=None,
+    operation_type=None,
+    user_instruction=None,
+    params=None,
+    prompt=None,
+    model_name=None,
+    sources=None,
+    engine_fn=None,
+):
+    """基于已完成版本试算新参数预览图，不写入数据库也不向正式输出目录落盘。"""
+    init_database()
+    parent_composition_id = int(parent_composition_id)
+    callable_engine = engine_fn if engine_fn is not None else execute_week5_task
+
+    with closing(get_connection()) as conn:
+        parent_row = conn.execute(
+            "SELECT * FROM ai_compositions WHERE composition_id = ?",
+            (parent_composition_id,),
+        ).fetchone()
+        if parent_row is None:
+            raise ValueError(f"父版本记录不存在（composition_id={parent_composition_id}）")
+        if parent_row["status"] != "completed":
+            raise VersionConflictError("只能基于已完成的合成版本预览新参数")
+
+        parent_keys = set(parent_row.keys())
+        eff_mode = mode if mode is not None else parent_row["mode"]
+        if eff_mode not in ("automatic", "manual"):
+            raise ValueError("合成模式必须是 automatic 或 manual")
+        eff_op = (
+            operation_type
+            if operation_type is not None
+            else (parent_row["operation_type"] if "operation_type" in parent_keys and parent_row["operation_type"] else "fusion")
+        )
+        eff_instr = (
+            user_instruction
+            if user_instruction is not None
+            else (parent_row["user_instruction"] if "user_instruction" in parent_keys and parent_row["user_instruction"] else "")
+        )
+        base_params = _parse_params_json(parent_row["params_json"] if "params_json" in parent_keys else "{}")
+        eff_params = copy.deepcopy(base_params)
+        if params:
+            eff_params.update(params)
+        eff_params = normalize_execution_params(eff_op, eff_params)
+
+        eff_prompt = parent_row["prompt"] if prompt is None else prompt
+        eff_model = parent_row["model_name"] if model_name is None else model_name
+
+        if sources is not None:
+            normalized_sources = _normalize_sources(conn, sources)
+        else:
+            parent_sources = conn.execute(
+                """
+                SELECT cs.media_id, cs.feature_type, cs.is_selected, m.file_path
+                FROM composition_sources cs
+                LEFT JOIN media m ON m.id = cs.media_id
+                WHERE cs.composition_id = ?
+                ORDER BY cs.id ASC
+                """,
+                (parent_composition_id,),
+            ).fetchall()
+            normalized_sources = [
+                (r["media_id"], r["feature_type"], bool(r["is_selected"]), r["file_path"])
+                for r in parent_sources
+            ]
+
+    if engine_fn is None:
+        from modules.week5_adapter import resolve_and_validate_sources
+        resolve_and_validate_sources(
+            [
+                {"media_id": mid, "feature_type": ftype, "is_selected": sel}
+                for mid, ftype, sel, _ in normalized_sources
+            ]
+        )
+        caps = get_capabilities_status()
+        if eff_op in ("recolor", "region_edit") and not caps["region_segmentation"]["available"]:
+            raise EngineNotReadyError(caps["region_segmentation"]["detail"])
+        if eff_op in ("generative_redraw", "generative_variant") and not caps["generative_redraw"]["available"]:
+            raise EngineNotReadyError(caps["generative_redraw"]["detail"])
+
+    with tempfile.TemporaryDirectory(prefix="mo_regen_preview_") as tmp_dir:
+        tmp_path = Path(tmp_dir) / f"preview_{uuid.uuid4().hex[:8]}.png"
+        request_payload = {
+            "composition_id": parent_composition_id,
+            "group_id": int(parent_row["group_id"]),
+            "mode": eff_mode,
+            "operation_type": eff_op,
+            "user_instruction": eff_instr,
+            "params": eff_params,
+            "prompt": eff_prompt,
+            "model_name": eff_model,
+            "sources": [
+                {"media_id": mid, "feature_type": ftype, "is_selected": sel, "file_path": fpath}
+                for mid, ftype, sel, fpath in normalized_sources
+            ],
+            "output_path": str(tmp_path),
+        }
+
+        try:
+            result = callable_engine(request_payload)
+            out_bytes = None
+            out_pil = None
+            out_path = None
+            final_prompt = eff_prompt
+            final_model = eff_model
+            final_params = eff_params
+
+            if isinstance(result, (str, Path)):
+                out_path = str(result)
+            elif isinstance(result, (bytes, bytearray)):
+                out_bytes = bytes(result)
+            elif isinstance(result, Image.Image):
+                out_pil = result
+            elif isinstance(result, dict):
+                if result.get("status") == "failed":
+                    raise RuntimeError(result.get("error_message") or "合成引擎返回失败状态")
+                if result.get("image_bytes") is not None:
+                    out_bytes = bytes(result["image_bytes"])
+                elif result.get("image") is not None and isinstance(result["image"], Image.Image):
+                    out_pil = result["image"]
+                elif result.get("output_path"):
+                    out_path = str(result["output_path"])
+                if result.get("prompt") is not None:
+                    final_prompt = result["prompt"]
+                if result.get("model_name") is not None:
+                    final_model = result["model_name"]
+                if result.get("params") is not None:
+                    final_params = result["params"]
+
+            if out_bytes is None and out_pil is not None:
+                buf = io.BytesIO()
+                out_pil.convert("RGB").save(buf, format="PNG")
+                out_bytes = buf.getvalue()
+            elif out_bytes is None and out_path:
+                out_bytes = Path(out_path).read_bytes()
+
+            if not out_bytes:
+                raise RuntimeError("预览生成未返回有效图像数据")
+
+            # 验证图像可正常解码
+            with Image.open(io.BytesIO(out_bytes)) as img_check:
+                img_check.load()
+
+            return {
+                "ok": True,
+                "parent_composition_id": parent_composition_id,
+                "mode": eff_mode,
+                "operation_type": eff_op,
+                "user_instruction": eff_instr,
+                "prompt": final_prompt,
+                "model_name": final_model,
+                "params": final_params,
+                "image_bytes": out_bytes,
+            }
+        except AdapterNotReadyError as exc:
+            raise EngineNotReadyError(str(exc)) from exc
+        except (EngineNotReadyError, SourceUnavailableError, ValueError, VersionConflictError):
+            raise
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
 
 
 def regenerate_composition(

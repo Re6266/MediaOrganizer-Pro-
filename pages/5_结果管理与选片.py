@@ -18,6 +18,7 @@ from modules.composition_manager import (
     get_latest_completed_in_chain,
     get_version_chain,
     list_compositions,
+    preview_regeneration,
     regenerate_composition,
 )
 from modules.media_library import list_detected_groups, list_manual_groups
@@ -1017,10 +1018,15 @@ def _render_work_detail(selected_id: int):
         next_vno = max(int(c["version_no"]) for c in chain) + 1
         st.caption(
             f"将基于最新已完成版本 **v{latest_completed['version_no']}** 生成新版本 **v{next_vno}**，"
-            "旧版本图片、来源与参数均保留不变。"
+            "旧版本图片、来源与参数均保留不变。调整滑块后可先「预览效果」，满意再保存。"
         )
         lp = dict(latest_completed.get("params") or {})
         op_kind = latest_completed.get("operation_type") or "fusion"
+        if op_kind in ("fusion", "quick_compose") and len(latest_completed.get("sources") or []) <= 1:
+            st.info(
+                "当前作品仅包含 1 张底图、未绑定表情或光线参考图，拖动融合滑块不会产生明显变化；"
+                "如需明显调整效果，请先在「AI 合成」页选择参考照片后再保存。"
+            )
         engine_status = get_engine_status()
         caps = engine_status.get("capabilities") or {}
 
@@ -1134,9 +1140,35 @@ def _render_work_detail(selected_id: int):
             else:
                 regen_prompt = st.text_area("画面描述词", value=latest_completed["prompt"])
 
-            regen_btn = st.form_submit_button("创建新版本并重新生成", type="primary", use_container_width=True)
+            pb1, pb2 = st.columns(2, gap="small")
+            preview_btn = pb1.form_submit_button("预览新参数效果（暂不保存）", use_container_width=True)
+            regen_btn = pb2.form_submit_button("创建新版本并重新生成", type="primary", use_container_width=True)
+
+        preview_state_key = f"regen_preview_{chain_root_id}"
+        if preview_btn:
+            try:
+                with st.spinner("正在按新参数生成临时预览（不会入库）..."):
+                    prev_outcome = preview_regeneration(
+                        latest_completed["composition_id"],
+                        mode=regen_mode,
+                        user_instruction=regen_instruction,
+                        prompt=regen_prompt,
+                        params=param_overrides if param_overrides else None,
+                    )
+                if prev_outcome["ok"]:
+                    st.session_state[preview_state_key] = prev_outcome
+                    st.toast("临时预览已生成（尚未保存为新版本）")
+                else:
+                    st.error(f"预览生成失败：{prev_outcome['error']}")
+            except EngineNotReadyError:
+                st.warning("当前环境未就绪，无法预览此类型的重新生成。")
+            except (VersionConflictError, ValueError) as exc:
+                st.error(str(exc))
+            except Exception as exc:
+                st.error(f"预览出现异常：{exc}")
 
         if regen_btn:
+            st.session_state.pop(preview_state_key, None)
             try:
                 outcome = regenerate_composition(
                     latest_completed["composition_id"],
@@ -1158,6 +1190,74 @@ def _render_work_detail(selected_id: int):
                 st.error(str(exc))
             except Exception as exc:
                 st.error(f"重新生成出现异常：{exc}")
+
+        cached_preview = st.session_state.get(preview_state_key)
+        if cached_preview and int(cached_preview.get("parent_composition_id", -1)) == int(latest_completed["composition_id"]):
+            st.markdown("---")
+            st.markdown(f"**新参数临时预览（尚未保存，不占版本号）**")
+            p_left, p_right = st.columns(2, gap="small")
+            with p_left:
+                _render_photo_frame(
+                    latest_completed.get("output_path"),
+                    frame_class="mo-compare-stage",
+                    max_px=520,
+                    overlay_html=f"<span class='mo-badge'>当前 v{latest_completed['version_no']}</span>",
+                    missing_text="当前版本图片缺失",
+                )
+            with p_right:
+                try:
+                    prev_pil = Image.open(BytesIO(cached_preview["image_bytes"]))
+                    prev_uri = _pil_to_data_uri(prev_pil, max_px=520)
+                    st.markdown(
+                        f"<div class='mo-photo-frame mo-compare-stage'>"
+                        f"<img src='{prev_uri}' alt='preview' />"
+                        f"<span class='mo-badge mo-badge-accent'>新参数预览（未入库）</span>"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+                except Exception:
+                    st.image(cached_preview["image_bytes"], use_container_width=True)
+
+            act1, act2 = st.columns(2, gap="small")
+            if act1.button(
+                f"满意，保存为 v{next_vno}",
+                type="primary",
+                key=f"commit_preview_{chain_root_id}_{latest_completed['composition_id']}",
+                use_container_width=True,
+            ):
+                try:
+                    snap = dict(cached_preview)
+                    outcome = regenerate_composition(
+                        latest_completed["composition_id"],
+                        mode=snap["mode"],
+                        user_instruction=snap["user_instruction"],
+                        prompt=snap["prompt"],
+                        model_name=snap["model_name"],
+                        params=snap["params"],
+                        engine_fn=lambda _req, _s=snap: {
+                            "image_bytes": _s["image_bytes"],
+                            "prompt": _s["prompt"],
+                            "model_name": _s["model_name"],
+                            "params": _s["params"],
+                        },
+                    )
+                    if outcome["ok"]:
+                        st.session_state.pop(preview_state_key, None)
+                        new_comp = outcome["composition"]
+                        st.session_state["selected_comp_id"] = int(new_comp["composition_id"])
+                        st.toast(f"已正式保存为 v{new_comp['version_no']}，旧版本已保留")
+                        st.rerun()
+                    else:
+                        st.error(f"保存失败：{outcome['error']}")
+                except Exception as exc:
+                    st.error(f"保存预览失败：{exc}")
+            if act2.button(
+                "放弃预览",
+                key=f"discard_preview_{chain_root_id}_{latest_completed['composition_id']}",
+                use_container_width=True,
+            ):
+                st.session_state.pop(preview_state_key, None)
+                st.rerun()
 
 
 with tab_results:

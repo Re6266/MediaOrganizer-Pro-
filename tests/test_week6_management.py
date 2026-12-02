@@ -463,6 +463,42 @@ class Week6ManagementTests(unittest.TestCase):
                 orig_hashes[p["id"]],
             )
 
+    def test_preview_regeneration_does_not_persist_or_pollute_versions(self):
+        gid, photos = self._create_group_with_photos()
+        buf1 = io.BytesIO()
+        Image.new("RGB", (64, 64), (120, 130, 140)).save(buf1, format="PNG")
+        buf2 = io.BytesIO()
+        Image.new("RGB", (64, 64), (200, 180, 160)).save(buf2, format="PNG")
+        v1 = composition_manager.save_composition_result(
+            group_id=gid,
+            mode="manual",
+            prompt="base v1",
+            model_name="local-group-fusion-v2",
+            sources=[(photos[0]["id"], "base"), (photos[1]["id"], "expression")],
+            image_bytes=buf1.getvalue(),
+        )
+        before_count = len(composition_manager.list_compositions())
+        preview_bytes = buf2.getvalue()
+
+        outcome = composition_manager.preview_regeneration(
+            v1["composition_id"],
+            mode="manual",
+            user_instruction="试看高强度效果",
+            params={"mouth_strength": 0.95},
+            engine_fn=lambda req: {
+                "image_bytes": preview_bytes,
+                "params": req["params"],
+                "prompt": req["prompt"],
+                "model_name": req["model_name"],
+            },
+        )
+        self.assertTrue(outcome["ok"])
+        self.assertEqual(outcome["image_bytes"], preview_bytes)
+        self.assertAlmostEqual(outcome["params"]["mouth_strength"], 0.95)
+        # 预览绝不写入新版本记录，版本链保持不变
+        self.assertEqual(len(composition_manager.list_compositions()), before_count)
+        self.assertEqual(len(composition_manager.get_version_chain(v1["composition_id"])), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

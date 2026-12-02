@@ -12,6 +12,8 @@ import numpy as np
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
 import database
 from modules import composition_manager
 from modules.quality_scorer import build_selection_view, score_group_photos
@@ -169,7 +171,7 @@ class Week6PageAppTests(unittest.TestCase):
         database.add_photo_to_group(gid, mid)
         score_group_photos([{"id": mid, "file_path": str(path), "file_name": "a.png", "file_type": "image"}])
 
-        at = AppTest.from_file("pages/5_结果管理与选片.py", default_timeout=10).run()
+        at = AppTest.from_file(str(PROJECT_ROOT / "pages/5_结果管理与选片.py"), default_timeout=10).run()
         self.assertFalse(at.exception)
 
         # 1. 在组内把选片状态设为 keep
@@ -213,7 +215,7 @@ class Week6PageAppTests(unittest.TestCase):
         gid = database.create_photo_group("跨入口测试组", "burst")
         database.add_photo_to_group(gid, mid)
 
-        at = AppTest.from_file("pages/5_结果管理与选片.py", default_timeout=10).run()
+        at = AppTest.from_file(str(PROJECT_ROOT / "pages/5_结果管理与选片.py"), default_timeout=10).run()
         group_radio = [r for r in at.radio if (r.key or "").endswith(f"_status_{mid}")][0]
         group_radio.set_value(SELECTION_KEEP).run()
         self.assertEqual(get_media_preference(mid)["selection_status"], SELECTION_KEEP)
@@ -274,7 +276,7 @@ class Week6PageAppTests(unittest.TestCase):
         set_selection_status(thumb_bad_id, SELECTION_KEEP)
         set_selection_status(corrupt_id, SELECTION_KEEP)
 
-        at = AppTest.from_file("pages/5_结果管理与选片.py", default_timeout=10).run()
+        at = AppTest.from_file(str(PROJECT_ROOT / "pages/5_结果管理与选片.py"), default_timeout=10).run()
         self.assertFalse(at.exception)
 
         warnings = [w.value for w in at.warning]
@@ -301,7 +303,7 @@ class Week6PageAppTests(unittest.TestCase):
             return real_open(fp, *args, **kwargs)
 
         with patch("PIL.Image.open", side_effect=vanish_on_target):
-            at = AppTest.from_file("pages/5_结果管理与选片.py", default_timeout=10).run()
+            at = AppTest.from_file(str(PROJECT_ROOT / "pages/5_结果管理与选片.py"), default_timeout=10).run()
         self.assertFalse(at.exception)
         warnings = [w.value for w in at.warning]
         self.assertTrue(any("不存在或已被删除" in w for w in warnings))
@@ -320,7 +322,7 @@ class Week6PageAppTests(unittest.TestCase):
         database.add_photo_to_group(gid2, m3)
         database.add_photo_to_group(gid2, m4)
 
-        at = AppTest.from_file("pages/5_结果管理与选片.py", default_timeout=10).run()
+        at = AppTest.from_file(str(PROJECT_ROOT / "pages/5_结果管理与选片.py"), default_timeout=10).run()
         self.assertFalse(at.exception)
 
         group_sel = [s for s in at.selectbox if (s.key or "") == "week6_group_select"][0]

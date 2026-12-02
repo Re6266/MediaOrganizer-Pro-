@@ -13,6 +13,8 @@ import numpy as np
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
 import database
 from modules import composition_manager, week5_adapter
 from modules.composition_manager import (
@@ -279,7 +281,7 @@ class Week5Week6IntegrationTests(unittest.TestCase):
         database.add_photo_to_group(gid, p2["id"])
 
         # 1. 在第 4 页选媒体库照片组 → 精细融合生成预览 → 正式保存
-        at4 = AppTest.from_file("pages/4_AI合成.py", default_timeout=15).run()
+        at4 = AppTest.from_file(str(PROJECT_ROOT / "pages/4_AI合成.py"), default_timeout=15).run()
         self.assertFalse(at4.exception)
         btn_gen = [b for b in at4.button if b.label == "生成本地融合结果预览"][0]
         btn_gen.click().run()
@@ -297,7 +299,7 @@ class Week5Week6IntegrationTests(unittest.TestCase):
         self.assertEqual(v1["source_count"], 1)  # 默认第2个下拉是"不使用"
 
         # 2. 进入第 5 页：先在画廊看到作品 → 点“查看作品”进入详情 → 真实重生成 v2 → 收藏/保留偏好
-        at5 = AppTest.from_file("pages/5_结果管理与选片.py", default_timeout=15).run()
+        at5 = AppTest.from_file(str(PROJECT_ROOT / "pages/5_结果管理与选片.py"), default_timeout=15).run()
         self.assertFalse(at5.exception)
         open_btn = [b for b in at5.button if b.label in ("查看作品", "查看作品与失败记录")][0]
         open_btn.click().run()
@@ -314,7 +316,7 @@ class Week5Week6IntegrationTests(unittest.TestCase):
         v2_media_id = v2_comp["media_id"]
         set_selection_status(v2_media_id, SELECTION_KEEP)
         self.assertEqual(get_media_preference(v2_media_id)["selection_status"], SELECTION_KEEP)
-        at5_jump = AppTest.from_file("pages/5_结果管理与选片.py", default_timeout=15).run()
+        at5_jump = AppTest.from_file(str(PROJECT_ROOT / "pages/5_结果管理与选片.py"), default_timeout=15).run()
         detail_btns = [b for b in at5_jump.button if (b.key or "") == f"pref_detail_{v2_media_id}"]
         self.assertEqual(len(detail_btns), 1)
         detail_btns[0].click().run()
@@ -325,7 +327,7 @@ class Week5Week6IntegrationTests(unittest.TestCase):
 
         # 3. 受影响旧页面渲染检查
         for page_path in ("app.py", "pages/1_本地媒体扫描.py", "pages/2_重复检测.py", "pages/3_媒体浏览与照片组.py"):
-            sub = AppTest.from_file(page_path, default_timeout=10).run()
+            sub = AppTest.from_file(str(PROJECT_ROOT / page_path), default_timeout=10).run()
             self.assertFalse(sub.exception, f"{page_path} raised: {sub.exception}")
 
     def test_recolor_regeneration_handles_none_missing_and_zero_strength(self):
