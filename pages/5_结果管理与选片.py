@@ -25,7 +25,7 @@ from modules.quality_scorer import (
     build_selection_view,
     score_group_photos,
 )
-from modules.ui_theme import apply_theme
+from modules.ui_theme import apply_theme, workflow_stepper
 from modules.user_preferences import (
     ROLE_DISPLAY_LABELS,
     SCORE_PRIORITY_LABELS,
@@ -45,7 +45,8 @@ from modules.user_preferences import (
 )
 
 
-apply_theme("作品与选片", "🖼️")
+apply_theme("作品与选片", "🖼️", active_page="select")
+workflow_stepper(5)
 
 
 def _inject_page5_css():

@@ -39,7 +39,7 @@ from modules.region_transfer import (
     recolor_from_sources,
     segment_masks,
 )
-from modules.ui_theme import apply_theme, page_header, section_label
+from modules.ui_theme import apply_theme, page_header, section_label, workflow_stepper
 from modules.week5_adapter import (
     compute_upload_batch_signature,
     ensure_manual_group_from_detected,
@@ -48,13 +48,14 @@ from modules.week5_adapter import (
     validate_group_media_items,
 )
 
-apply_theme("本地 AI 合成", "✨")
+apply_theme("本地 AI 合成", "✨", active_page="ai")
 
 page_header(
-    "STEP 04 · 组内照片融合",
+    "",
     "本地 AI 合成",
-    "支持从媒体库照片组选择或上传新照片组；生成先看预览，确认后再正式入库（自动记录来源、参数与版本链）。",
+    "支持从媒体库照片组选择或上传新照片组；生成先看预览，确认后再正式入库（自动记录来源与版本）。",
 )
+workflow_stepper(4)
 
 caps = get_capabilities_status()
 if caps["face_landmarks"]["available"]:
