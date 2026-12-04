@@ -21,6 +21,7 @@ def _try_cascade(image: np.ndarray) -> tuple[int, int, int, int] | None:
     if data_dir:
         cascade_paths.append(Path(data_dir) / "haarcascade_frontalface_default.xml")
     cascade_paths.extend([
+        Path(__file__).resolve().parent.parent / "models" / "haarcascade_frontalface_default.xml",
         Path("models/haarcascade_frontalface_default.xml"),
         Path("haarcascade_frontalface_default.xml"),
     ])

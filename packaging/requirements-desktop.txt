@@ -1,0 +1,10 @@
+# MediaOrganizer-Pro v0.6.0-beta.1 Windows 桌面版锁定运行依赖
+# 对应嵌入式 Python 3.11.9 (amd64)
+streamlit==1.68.0
+pillow==13.0.0
+opencv-python==5.1.0.95
+numpy==2.4.6
+mediapipe==1.2.3
+requests==2.34.2
+pymediainfo==7.0.1
+pywebview==6.1

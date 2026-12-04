@@ -1,8 +1,43 @@
 # MediaOrganizer-Pro 第 6 周 → 第 7 周交接文档（Handoff）
 
-> 更新时间：2026-12-04 17:24（翡翠极光磨砂玻璃 UI + 全站甲方视角 QA P0/P1/P2 14 项缺陷修复与浏览器复测全闭环）  
+> 更新时间：2026-12-04 18:25（完成 Windows x64 桌面测试版 `v0.6.0-beta.1` 双产物构建、实机验收与交接）  
 > 第 6 周负责人（F13–F16）：**李馨瑶**  
 > 第 7 周接手负责人：**张璐**
+
+---
+
+## 0. Windows 桌面测试版交付（`v0.6.0-beta.1`，本地交付未推送）
+
+- **构建基线**：
+  - 仓库路径：`D:\MediaOrganizer-Pro`
+  - 打包分支：`release/v0.6.0-beta.1`（基于 `66f0c800712eb346006acacb370d6dd15f2b0969` — `chore: snapshot week6-integration UI polish before desktop packaging`，完整保留新版 UI 改动）
+  - 远程状态：仅本地完成代码调整、双产物构建与实机验收，**未执行 `git push`、未打远程标签、未发布 GitHub Release**。
+- **改动与新增文件清单**：
+  - 修改：`config.py`（打包态默认数据目录切至 `%LOCALAPPDATA%\MediaOrganizer-Pro\`，开发态保持 `BASE_DIR/data`）、`desktop_launcher.py`（`pywebview + WebView2` 独立桌面窗口、开启 `webview.settings["ALLOW_DOWNLOADS"] = True` 支持全站 7 处导出/下载弹出原生「另存为」框、无黑框启动 `127.0.0.1` 随机端口 Streamlit `app.py`、品牌图标与山湖启动封面、失败页含原因与日志路径、Win32 Job Object + 关窗事件回收后台进程、WebView2 缺失中文提示与官方下载引导；修复 `pywebview 6.1` 下 `js_api` 公开属性 `window` 递归反射导致 UI 线程假死的问题）、`ui/components.py`（将侧边栏底部「系统设置」三条目升级为真正可点击的 `st.popover` 轻量气泡弹窗：检测规则含 SHA-256/pHash ≤ 15 与「重复检测」快捷入口、本地引擎动态展示只读索引/pHash/人脸定位/区域分割/DeepSeek 配置状态、关于我们展示版本与本地隐私承诺；并通过 `::after` 底层伪元素与顶部羽化遮罩稳定恢复底部 `sidebar_scenery.png` 松林远山背景，不遮挡点击；55/55 单测与 `1440×900` 浏览器点击验收通过）、`pages/4_AI合成.py`（重塑「3. 快速合成（一句话）」交互与视觉布局：将多行指令输入框 `compose_command_text` 提至卡片 C 位，下方新增「快捷指令积木」照片序号/调整项拼装器与 `强度 50%`/`强度 80%`/`自然柔和`/`清空指令` 一键芯片；以 6 枚横向紧凑「场景灵感胶囊」替代原 3 条长灰条并保留 `example_0..2` 键名；「解析方式」单选收敛为单行横向排布；接入页面内 DeepSeek API 密钥直配与模型自动拉取切换卡片，写入 `os.environ` 并本地持久化至 `DATA_DIR/.env` 即刻生效无需重启；55/55 单测与 `1440×900` 浏览器点选+解析闭环验收通过，0 ConsoleError）、`modules/face_landmark.py`、`modules/face_mesh.py`、`modules/region_transfer.py`（模型相对路径兼容打包目录）、`modules/llm_client.py`（支持从 `%LOCALAPPDATA%\MediaOrganizer-Pro\.env` 读取配置）、`.gitignore`（忽略 `dist/`、`build_cache/`）。
+  - 新增：`packaging/build_windows.ps1`（可重复执行的一键构建脚本，使用嵌入式 Python 3.11.9 + 锁定依赖、净度检查、同步生成 ZIP / Setup.exe / SHA256SUMS）、`packaging/launcher_stub.cs`（原生无黑框 `MediaOrganizer-Pro.exe` 启动壳，隔离宿主机 Python 环境变量并绑定 Win32 Job Object）、`packaging/MediaOrganizer-Pro.iss`（Inno Setup 6 脚本，默认当前用户免 UAC 安装、开始菜单入口、桌面快捷方式默认不勾选、卸载保留用户数据、安装前检测 WebView2）、`packaging/requirements-desktop.txt`、`packaging/requirements-desktop.lock.txt`、`packaging/README-Windows.txt`、`static/assets/app_icon.ico`（由项目现有品牌山湖图标 `static/assets/app_logo.png` 生成；用户消息未读取到额外附件）。
+- **交付产物（由同一份干净 staging 目录 `D:\MediaOrganizer-Pro\dist\MediaOrganizer-Pro-0.6.0-beta.1-Windows-x64` 生成）**：
+  - 免安装 ZIP：`D:\MediaOrganizer-Pro\dist\MediaOrganizer-Pro-0.6.0-beta.1-Windows-x64.zip`
+    - 大小：`225,885,177` 字节（`215.42 MB`）
+    - SHA-256：`52c3ab756375c7c056fcf08e815448402be320532f7c14036a920f45d8083828`
+  - 安装包 Setup.exe：`D:\MediaOrganizer-Pro\dist\MediaOrganizer-Pro-0.6.0-beta.1-Windows-x64-Setup.exe`
+    - 大小：`162,027,400` 字节（`154.52 MB`）
+    - SHA-256：`ad432251bfc0c9c086e5bdf9a014008489849b90c3c458301e95f34723eef470`
+  - 校验清单与预发布说明：`D:\MediaOrganizer-Pro\dist\SHA256SUMS.txt`、`D:\MediaOrganizer-Pro\dist\RELEASE_NOTES_v0.6.0-beta.1.md`
+- **实机验收结果（基于最终产物）**：
+  - [x] **单元测试基线**：55/55 全通过（`test_week6*.py` 42/42 + `test_week2.py` 13/13）。
+  - [x] **发布目录净度与独立运行时**：不含 `.env`、`data/`、`*.db`、`.venv/`；在剥离宿主机 Python `PATH` / `PYTHONPATH` / `PYTHONHOME` / `VIRTUAL_ENV` 下正常运行随包 Python 3.11.9。
+  - [x] **中文+空格路径解压启动 ZIP 版**：解压至 `D:\AI_CACHE\tmp\终验 解压目录 中文\` 启动 `MediaOrganizer-Pro.exe`，独立窗口 `MediaOrganizer-Pro` 可见且消息队列响应正常（`WM_NULL responsive=1`），后台 `127.0.0.1` 服务 2–3 秒就绪。
+  - [x] **原生「选择文件夹」对话框**：在含中文与空格的解压路径下 `windows_folder_picker.cs` 编译正常，真实弹出 Win32 `IFileDialog`（`Class=#32770`，标题「选择要扫描的文件夹」）且关闭无卡死（640 ms 返回）。
+  - [x] **端到端业务流（扫描 → 去重 → 选片 → 导出）**：对 4 张临时测试媒体完成扫描（4 成功 0 失败）、重复检测（完全重复 1 组 + 视觉相似 1 组）、选片保留（1 张）及只读导出（生成 `MediaOrganizer_选片导出_all.zip` 10,708 字节与 `MediaOrganizer_选片清单_all.csv` 203 字节），0 JS Console Error。
+  - [x] **关窗进程回收与重开数据回读**：发送 `WM_CLOSE` 关闭窗口后主进程 `ExitCode=0`，后台 Streamlit 10 ms 内干净退出，残留进程数 `0`；重开后从 `%LOCALAPPDATA%\MediaOrganizer-Pro\organizer.db` 正常读回 4 条媒体与 1 条偏好。
+  - [x] **Setup.exe 安装、跨版本数据互通与卸载**：免 UAC 静默安装至含中文与空格的目录，开始菜单快捷方式创建正常；安装版启动后完整读回 ZIP 版导入的 4 条媒体与 1 条偏好，关窗回收 0 残留；卸载后 `%LOCALAPPDATA%\MediaOrganizer-Pro\organizer.db` 完整保留。
+  - [x] **WebView2 缺失检测**：`MEDIA_ORGANIZER_SIMULATE_NO_WEBVIEW2=1` 下 `detect_webview2_version()` 返回 `None`，启动器与 `.iss` 安装向导均具备中文提示与微软官方下载引导。
+  - [ ] **无 Python 干净 Windows 机器 / 虚拟机复测**：**未执行**（当前仅在本机通过剥离 `PATH`/`PYTHON*`/`VIRTUAL_ENV` 做隔离验证，无独立干净虚拟机可用）。
+- **已知限制**：
+  1. 未在全新无 Python 的 Windows 物理机或虚拟机中做最终复测。
+  2. 测试版未做代码签名，Windows SmartScreen 首次运行可能提示“未知发布者”，点“仍要运行”即可。
+  3. 仅内置本地人脸关键点与人像分割基础模型；自然语言对话解析需用户自备 `DEEPSEEK_API_KEY`，生成式局部重绘/换发型需额外本地扩散模型（`GEN_MODELS`）。
+  4. 图标与封面沿用了项目现有品牌素材 `static/assets/app_logo.png` 与 `static/assets/sidebar_scenery.png`（本次会话未收到外部图片附件）。
 
 ---
 

@@ -44,3 +44,8 @@ ooa_ppt/.slidep/
 # 项目本地工作数据
 .workbuddy/
 
+# Windows 打包构建缓存与产物
+dist/
+build_cache/
+
+

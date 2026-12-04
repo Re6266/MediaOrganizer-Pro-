@@ -16,7 +16,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-MODEL_PATH = Path("models") / "selfie_multiclass_256x256.tflite"
+MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "selfie_multiclass_256x256.tflite"
 
 # MediaPipe selfie_multiclass 的类别顺序（0-5）
 CLASS_BACKGROUND = 0
@@ -61,7 +61,7 @@ def _get_segmenter():
         from mediapipe.tasks.python import vision
 
         options = vision.ImageSegmenterOptions(
-            base_options=mp_python.BaseOptions(model_asset_path=str(MODEL_PATH)),
+            base_options=mp_python.BaseOptions(model_asset_buffer=MODEL_PATH.read_bytes()),
             running_mode=vision.RunningMode.IMAGE,
             output_category_mask=False,
             output_confidence_masks=True,

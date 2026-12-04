@@ -57,7 +57,7 @@ def _get_landmarker():
 
         options = vision.FaceLandmarkerOptions(
             base_options=tasks_python.BaseOptions(
-                model_asset_path=str(MODEL_PATH)
+                model_asset_buffer=MODEL_PATH.read_bytes()
             ),
             running_mode=vision.RunningMode.IMAGE,
             num_faces=1,

@@ -5,15 +5,17 @@ from __future__ import annotations
 import base64
 import html
 import io
+import os
 from pathlib import Path
 import tempfile
 import uuid
 
 import cv2
 from PIL import Image, ImageOps
+import requests
 import streamlit as st
 
-from config import APP_NAME
+from config import APP_NAME, DATA_DIR
 from modules.ai_analyzer import analyze_group, suggest_roles
 from modules.command_parser import need_llm, parse_command
 from modules.composition_manager import save_composition_result
@@ -27,8 +29,10 @@ from modules.generative_edit import (
 )
 from modules.group_composition import ENGINE_NAME, compose_group
 from modules.llm_client import (
+    API_URL as LLM_API_URL,
     DEFAULT_MODEL as LLM_DEFAULT_MODEL,
     LLMError,
+    get_config as get_llm_config,
     is_configured,
     key_problem,
     parse_with_llm,
@@ -132,10 +136,319 @@ inject_key_css(
     .st-key-p4_gen_card button {{
         white-space: nowrap;
     }}
+    .st-key-p4_deepseek_card {{
+        background: rgba(248, 253, 250, 0.92) !important;
+        border: 1px solid rgba(22, 163, 74, 0.20) !important;
+        border-radius: 14px !important;
+        box-shadow: 0 4px 14px -6px rgba(15, 62, 58, 0.08) !important;
+        margin: 4px 0 8px !important;
+    }}
+    .st-key-p4_quick_builder_box {{
+        background: rgba(244, 251, 247, 0.82) !important;
+        border: 1px solid rgba(22, 163, 74, 0.14) !important;
+        border-radius: 12px !important;
+        padding: 10px 12px 8px !important;
+        margin: 2px 0 4px !important;
+    }}
+    .st-key-p4_quick_builder_box button {{
+        min-height: 34px !important;
+        padding: 0 10px !important;
+        font-size: 12.5px !important;
+        border-radius: 999px !important;
+    }}
+    .st-key-p4_inspiration_box button {{
+        min-height: 34px !important;
+        padding: 0 12px !important;
+        font-size: 12.5px !important;
+        font-weight: 500 !important;
+        border-radius: 999px !important;
+        background: rgba(255, 255, 255, 0.94) !important;
+        border: 1px solid rgba(22, 163, 74, 0.22) !important;
+        color: {TEXT_PRIMARY} !important;
+        box-shadow: 0 2px 6px -4px rgba(15, 62, 58, 0.12) !important;
+        transition: all 0.16s ease !important;
+    }}
+    .st-key-p4_inspiration_box button:hover {{
+        background: rgba(22, 163, 74, 0.10) !important;
+        border-color: rgba(22, 163, 74, 0.48) !important;
+        color: #15803D !important;
+    }}
     """
-    + soft_secondary_buttons_css(_P4_CARD_KEYS)
-    + soft_expander_css(["p4_status_card", "p4_source_card"])
+    + soft_secondary_buttons_css(_P4_CARD_KEYS + ["p4_deepseek_card", "p4_quick_builder_box"])
+    + soft_expander_css(["p4_status_card", "p4_source_card", "p4_deepseek_card"])
 )
+
+
+def _mask_api_key(key: str) -> str:
+    """将 API Key 脱敏为 sk-xxxx••••••••xxxx 形式，避免明文暴露。"""
+    clean = (key or "").strip()
+    if not clean:
+        return ""
+    if len(clean) >= 12:
+        return f"{clean[:6]}{'•' * 14}{clean[-4:]}"
+    if len(clean) > 4:
+        return f"{clean[:2]}{'•' * 8}{clean[-2:]}"
+    return "•" * len(clean)
+
+
+def _update_local_dotenv(updates: dict[str, str | None]) -> None:
+    """在用户数据目录 .env 中同步写入或移除指定键值，不触碰后端逻辑。"""
+    env_path = DATA_DIR / ".env"
+    existing_lines: list[str] = []
+    if env_path.exists():
+        try:
+            existing_lines = env_path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            existing_lines = []
+
+    remaining = dict(updates)
+    new_lines: list[str] = []
+    for line in existing_lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            k = stripped.split("=", 1)[0].strip()
+            if k in remaining:
+                val = remaining.pop(k)
+                if val:
+                    new_lines.append(f"{k}={val}")
+                continue
+        new_lines.append(line)
+
+    for k, val in remaining.items():
+        if val:
+            new_lines.append(f"{k}={val}")
+
+    try:
+        env_path.parent.mkdir(parents=True, exist_ok=True)
+        content = "\n".join(new_lines).rstrip() + ("\n" if new_lines else "")
+        env_path.write_text(content, encoding="utf-8")
+    except OSError:
+        pass
+
+
+_PREFERRED_DS_MODEL = "deepseek-flash"
+_FALLBACK_DS_MODELS = ["deepseek-flash", "deepseek-v4-pro"]
+
+
+def _fetch_deepseek_models(api_key: str) -> tuple[list[str], str]:
+    """调用 DeepSeek /models 接口自动拉取可用模型列表，失败时优雅回退默认列表。"""
+    fallback = list(_FALLBACK_DS_MODELS)
+    key = (api_key or "").strip()
+    if not key:
+        return fallback, ""
+    models_url = LLM_API_URL.split("/chat/completions")[0].rstrip("/") + "/models"
+    try:
+        resp = requests.get(
+            models_url,
+            headers={"Authorization": f"Bearer {key}"},
+            timeout=8,
+        )
+        if resp.status_code != 200:
+            return fallback, f"自动获取模型列表失败（HTTP {resp.status_code}），已回退默认模型列表。"
+        data = resp.json().get("data") or []
+        ids: list[str] = []
+        for item in data:
+            mid = str(item.get("id", "")).strip() if isinstance(item, dict) else ""
+            if mid and mid not in ids:
+                ids.append(mid)
+        if not ids:
+            return fallback, "接口未返回模型列表，已回退默认模型列表。"
+        if _PREFERRED_DS_MODEL in ids:
+            ids.remove(_PREFERRED_DS_MODEL)
+            ids.insert(0, _PREFERRED_DS_MODEL)
+        return ids, f"已自动获取 {len(ids)} 个可用模型。"
+    except requests.RequestException:
+        return fallback, "网络暂时不可达，未能拉取模型列表，已回退默认模型列表。"
+    except Exception:
+        return fallback, "模型列表解析异常，已回退默认模型列表。"
+
+
+def _set_deepseek_model(model_name: str) -> None:
+    """即时切换 DeepSeek 模型并同步写入环境变量与本地 .env。"""
+    clean = (model_name or "").strip() or _PREFERRED_DS_MODEL
+    os.environ["DEEPSEEK_MODEL"] = clean
+    _update_local_dotenv({"DEEPSEEK_MODEL": clean})
+
+
+def _save_deepseek_key(raw_key: str, raw_model: str = "") -> tuple[bool, str]:
+    """校验并保存 DeepSeek API Key，并自动拉取可用模型列表。"""
+    key = (raw_key or "").strip()
+    if not key:
+        return False, "请输入有效的 DeepSeek API 密钥。"
+    if any("\u4e00" <= ch <= "\u9fff" for ch in key) or "your" in key.lower():
+        return False, "密钥格式无效，请粘贴真实的 DeepSeek API Key（例如 sk-...）。"
+
+    fetched_models, fetch_note = _fetch_deepseek_models(key)
+    st.session_state["p4_ds_models"] = fetched_models
+    st.session_state["p4_ds_models_for_key"] = _mask_api_key(key)
+
+    preferred = (raw_model or "").strip()
+    model = preferred if preferred else (fetched_models[0] if fetched_models else _PREFERRED_DS_MODEL)
+    os.environ["DEEPSEEK_API_KEY"] = key
+    os.environ["DEEPSEEK_MODEL"] = model
+    _update_local_dotenv({"DEEPSEEK_API_KEY": key, "DEEPSEEK_MODEL": model})
+    suffix = f"（{fetch_note}）" if fetch_note else ""
+    return True, f"DeepSeek 密钥已保存并立即生效{suffix}"
+
+
+def _clear_deepseek_key() -> None:
+    """清除当前会话及用户数据目录 .env 中保存的 DeepSeek 密钥。"""
+    os.environ.pop("DEEPSEEK_API_KEY", None)
+    os.environ.pop("DEEPSEEK_MODEL", None)
+    st.session_state.pop("p4_ds_models", None)
+    st.session_state.pop("p4_ds_models_for_key", None)
+    _update_local_dotenv({"DEEPSEEK_API_KEY": None, "DEEPSEEK_MODEL": None})
+    # 若项目根目录仍有旧 .env，当前会话用占位值临时屏蔽，确保清除立即生效
+    if is_configured():
+        os.environ["DEEPSEEK_API_KEY"] = "your-cleared-key"
+
+
+def _render_deepseek_config_card(parse_mode: str) -> None:
+    """在「3. 快速合成」内渲染紧凑的 DeepSeek API 密钥直配与模型选择卡片。"""
+    if parse_mode == "rule":
+        return
+
+    current_key, current_model = get_llm_config()
+    configured = bool(current_key)
+    editing = bool(st.session_state.get("p4_ds_editing", False))
+
+    with st.container(border=True, key="p4_deepseek_card"):
+        dot_color = "#16A34A" if configured else "#D97706"
+        status_text = "已配置" if configured else "未配置"
+        status_bg = "rgba(22, 163, 74, 0.12)" if configured else "rgba(217, 119, 6, 0.12)"
+
+        if configured and not editing:
+            masked_key = _mask_api_key(current_key)
+            if st.session_state.get("p4_ds_models_for_key") != masked_key:
+                fetched, _ = _fetch_deepseek_models(current_key)
+                st.session_state["p4_ds_models"] = fetched
+                st.session_state["p4_ds_models_for_key"] = masked_key
+
+            model_options = list(st.session_state.get("p4_ds_models") or [LLM_DEFAULT_MODEL])
+            if current_model and current_model not in model_options:
+                model_options.insert(0, current_model)
+
+            st.html(
+                f'<div style="display:flex;align-items:center;justify-content:space-between;'
+                f'gap:8px;flex-wrap:nowrap;padding:2px 0 4px">'
+                f'<div style="display:inline-flex;align-items:center;gap:8px;min-width:0">'
+                f'<span style="font-size:14.5px;font-weight:700;color:{TEXT_PRIMARY};white-space:nowrap">DeepSeek</span>'
+                f'<span style="font-size:12px;color:{TEXT_SECONDARY};white-space:nowrap">deepseek official</span>'
+                f'</div>'
+                f'<span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;'
+                f'font-weight:600;padding:2px 10px;border-radius:999px;background:{status_bg};'
+                f'color:{dot_color};white-space:nowrap;flex-shrink:0">'
+                f'<span style="width:6px;height:6px;border-radius:50%;background:{dot_color}"></span>'
+                f'{status_text}</span></div>'
+            )
+            st.html(
+                f'<div style="font-family:Consolas,monospace;font-size:13px;color:{TEXT_PRIMARY};'
+                f'background:#FFFFFF;border:1px solid rgba(22,163,74,0.22);border-radius:10px;'
+                f'padding:8px 12px;margin:2px 0 6px;letter-spacing:0.03em;overflow:hidden;text-overflow:ellipsis">'
+                f'{html.escape(masked_key)}</div>'
+            )
+
+            def _on_model_change() -> None:
+                chosen_m = str(st.session_state.get("p4_ds_model_select", _PREFERRED_DS_MODEL))
+                _set_deepseek_model(chosen_m)
+                st.session_state["p4_ds_feedback"] = ("success", f"已切换并保存当前模型：{chosen_m}")
+
+            sel_col, ref_col = st.columns([2.4, 1.0], gap="small", vertical_alignment="bottom")
+            with sel_col:
+                st.selectbox(
+                    "当前模型（已自动拉取，切换即刻生效）",
+                    options=model_options,
+                    index=model_options.index(current_model) if current_model in model_options else 0,
+                    key="p4_ds_model_select",
+                    on_change=_on_model_change,
+                )
+            with ref_col:
+                if st.button("刷新模型", key="p4_ds_refresh_models_btn", width="stretch"):
+                    fetched, note = _fetch_deepseek_models(current_key)
+                    st.session_state["p4_ds_models"] = fetched
+                    st.session_state["p4_ds_models_for_key"] = masked_key
+                    st.session_state["p4_ds_feedback"] = ("info", note or "模型列表已更新。")
+                    st.rerun()
+
+            act_edit_col, act_clear_col = st.columns(2, gap="small")
+            with act_edit_col:
+                if st.button("修改密钥", key="p4_ds_edit_btn", width="stretch"):
+                    st.session_state["p4_ds_editing"] = True
+                    st.rerun()
+            with act_clear_col:
+                if st.button("清除密钥", key="p4_ds_clear_btn", width="stretch"):
+                    _clear_deepseek_key()
+                    st.session_state["p4_ds_editing"] = False
+                    st.session_state["p4_ds_feedback"] = ("info", "已清除保存的 DeepSeek 密钥。")
+                    st.rerun()
+        else:
+            st.html(
+                f'<div style="display:flex;align-items:center;justify-content:space-between;'
+                f'gap:8px;flex-wrap:nowrap;margin-bottom:2px">'
+                f'<div style="display:inline-flex;align-items:center;gap:8px;min-width:0">'
+                f'<span style="font-size:14.5px;font-weight:700;color:{TEXT_PRIMARY};white-space:nowrap">DeepSeek</span>'
+                f'<span style="font-size:12px;color:{TEXT_SECONDARY};white-space:nowrap">deepseek official</span>'
+                f'</div>'
+                f'<span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;'
+                f'font-weight:600;padding:2px 10px;border-radius:999px;background:{status_bg};'
+                f'color:{dot_color};white-space:nowrap;flex-shrink:0">'
+                f'<span style="width:6px;height:6px;border-radius:50%;background:{dot_color}"></span>'
+                f'{status_text}</span></div>'
+                f'<div style="font-size:12px;color:{TEXT_SECONDARY};margin-bottom:4px">'
+                f'填入 API 密钥保存后将自动拉取可用模型供切换，仅保存在本机用户目录，无需重启。</div>'
+            )
+            key_val = st.text_input(
+                "API 密钥",
+                type="password",
+                key="p4_ds_key_input",
+                placeholder="输入 DeepSeek API Key（例如 sk-...）",
+            )
+            with st.expander("自定义设置（可选）", expanded=False):
+                st.text_input(
+                    "API 地址（官方默认）",
+                    value=LLM_API_URL,
+                    disabled=True,
+                    key="p4_ds_url_display",
+                )
+                manual_model = st.text_input(
+                    "手动指定模型（留空则保存后自动获取）",
+                    value="",
+                    key="p4_ds_model_input",
+                    placeholder=f"留空自动获取，默认 {_PREFERRED_DS_MODEL}",
+                )
+
+            if configured:
+                btn_save_col, btn_cancel_col = st.columns(2, gap="small")
+                with btn_save_col:
+                    if st.button("保存并获取模型", key="p4_ds_save_btn", width="stretch"):
+                        ok, msg = _save_deepseek_key(key_val, manual_model)
+                        if ok:
+                            st.session_state["p4_ds_editing"] = False
+                            st.session_state["p4_ds_feedback"] = ("success", msg)
+                            st.rerun()
+                        else:
+                            st.warning(msg)
+                with btn_cancel_col:
+                    if st.button("取消", key="p4_ds_cancel_btn", width="stretch"):
+                        st.session_state["p4_ds_editing"] = False
+                        st.rerun()
+            else:
+                if st.button("保存并获取模型", key="p4_ds_save_btn", width="stretch"):
+                    ok, msg = _save_deepseek_key(key_val, manual_model)
+                    if ok:
+                        st.session_state["p4_ds_editing"] = False
+                        st.session_state["p4_ds_feedback"] = ("success", msg)
+                        st.rerun()
+                    else:
+                        st.warning(msg)
+
+        fb = st.session_state.pop("p4_ds_feedback", None)
+        if fb:
+            kind, msg = fb
+            if kind == "success":
+                st.success(msg)
+            else:
+                st.info(msg)
 
 # ==========================
 # 环境能力分层状态卡片
@@ -533,49 +846,177 @@ if active_group_id is not None and len(active_items) >= 2:
             with st.container(border=True, key="p4_quick_input_card"):
                 section_label("3. 快速合成（一句话）", "本地规则 A + DeepSeek B 混合解析")
                 st.caption(
-                    "适合直接说需求：能改表情、光线，以及头发/衣服的颜色来源。明确的指令由本地规则"
-                    "直接解析、不联网；口语化或模糊的说法才交给 DeepSeek 理解。原图不上传，只发送"
-                    "文件名与本地统计摘要。要换发型或衣服款式，请到「5. 局部编辑 → 5.2 生成式重绘」。"
+                    "直接描述底图、表情、光线或发色/衣色来源；明确指令纯本地零联网解析，口语描述可交由 DeepSeek 理解（原图不上传）。"
+                    "换发型或衣服款式请前往「5. 局部编辑 → 5.2 生成式重绘」。"
                 )
 
-                first_example = (
-                    "用照片1做底图，取照片2笑容，照片3暖光"
-                    if len(active_items) >= 3
-                    else "用照片1做底图，取照片2的笑容和光线"
+                def _set_compose_text(text: str) -> None:
+                    st.session_state["compose_command_text"] = text
+
+                def _append_compose_phrase(phrase: str) -> None:
+                    cur = str(st.session_state.get("compose_command_text", "") or "").strip()
+                    clean_p = (phrase or "").strip()
+                    if not clean_p:
+                        return
+                    if not cur:
+                        st.session_state["compose_command_text"] = clean_p
+                    else:
+                        sep = "" if cur.endswith(("，", ",", "。", "；", ";", "、")) else "，"
+                        st.session_state["compose_command_text"] = f"{cur}{sep}{clean_p}"
+
+                def _append_builder_phrase() -> None:
+                    photo_idx = int(st.session_state.get("p4_builder_photo", 1))
+                    role_key = str(st.session_state.get("p4_builder_role", "base"))
+                    phrase_map = {
+                        "base": f"用照片{photo_idx}做底图",
+                        "smile": f"取照片{photo_idx}的笑容",
+                        "eye": f"眼睛参考照片{photo_idx}",
+                        "light": f"光线参考照片{photo_idx}",
+                        "hair": f"头发参考照片{photo_idx}的发色",
+                        "clothes": f"衣服参考照片{photo_idx}的颜色",
+                    }
+                    _append_compose_phrase(phrase_map.get(role_key, f"用照片{photo_idx}做底图"))
+
+                # ── C位核心输入区 ──
+                st.text_area(
+                    "你想怎么合成",
+                    key="compose_command_text",
+                    height=88,
+                    placeholder="例如：用照片1做底图，取照片2的笑容，光线参考照片3的暖光，强度80%",
                 )
-                examples = [
-                    first_example,
-                    "笑得自然一点，光线暖一点",
-                    "底图用第1张，表情取第2张，强度80%",
+
+                # ── 快捷指令积木（点选拼装 + 一键强度修饰） ──
+                with st.container(border=False, key="p4_quick_builder_box"):
+                    st.html(
+                        f'<div style="font-size:11.5px;font-weight:600;color:{TEXT_SECONDARY};'
+                        f'margin-bottom:4px">快捷指令积木 · 点选追加到上方输入框</div>'
+                    )
+                    b_col1, b_col2, b_col3 = st.columns(
+                        [1.05, 1.45, 0.95], gap="small", vertical_alignment="bottom"
+                    )
+                    photo_indices = list(range(1, len(active_items) + 1))
+                    with b_col1:
+                        st.selectbox(
+                            "选择照片",
+                            options=photo_indices,
+                            format_func=lambda idx: f"第 {idx} 张",
+                            key="p4_builder_photo",
+                        )
+                    with b_col2:
+                        st.selectbox(
+                            "调整项",
+                            options=["base", "smile", "eye", "light", "hair", "clothes"],
+                            format_func=lambda k: {
+                                "base": "作为底图",
+                                "smile": "取笑容 / 表情",
+                                "eye": "参考眼神",
+                                "light": "参考光线 / 色调",
+                                "hair": "参考发色",
+                                "clothes": "参考衣色",
+                            }[k],
+                            key="p4_builder_role",
+                        )
+                    with b_col3:
+                        st.button(
+                            "+ 加入指令",
+                            key="p4_builder_add_btn",
+                            width="stretch",
+                            on_click=_append_builder_phrase,
+                        )
+
+                    m_cols = st.columns(4, gap="small")
+                    mod_chips = [
+                        ("强度 50%", "强度50%", "p4_chip_str50"),
+                        ("强度 80%", "强度80%", "p4_chip_str80"),
+                        ("自然柔和", "自然一点", "p4_chip_soft"),
+                        ("清空指令", "", "p4_chip_clear"),
+                    ]
+                    for col, (chip_label, chip_phrase, chip_key) in zip(m_cols, mod_chips):
+                        with col:
+                            if chip_key == "p4_chip_clear":
+                                st.button(
+                                    chip_label,
+                                    key=chip_key,
+                                    width="stretch",
+                                    on_click=_set_compose_text,
+                                    args=("",),
+                                )
+                            else:
+                                st.button(
+                                    chip_label,
+                                    key=chip_key,
+                                    width="stretch",
+                                    on_click=_append_compose_phrase,
+                                    args=(chip_phrase,),
+                                )
+
+                # ── 场景灵感胶囊（6 个真实场景，保留 example_0..2 键名） ──
+                has_three = len(active_items) >= 3
+                inspiration_capsules = [
+                    (
+                        "换表情 + 暖光",
+                        "用照片1做底图，取照片2的笑容，光线参考照片3的暖光"
+                        if has_three
+                        else "用照片1做底图，取照片2的笑容和光线",
+                    ),
+                    (
+                        "口语自然理解",
+                        "笑得自然一点，光线暖一点",
+                    ),
+                    (
+                        "表情强度 80%",
+                        "底图用第1张，表情取第2张，强度80%",
+                    ),
+                    (
+                        "参考换发色",
+                        "把第1张的头发改成第2张的发色",
+                    ),
+                    (
+                        "参考换衣色",
+                        "把第1张的衣服改成第3张的颜色"
+                        if has_three
+                        else "把第1张的衣服改成第2张的颜色",
+                    ),
+                    (
+                        "眼神 + 柔和光" if has_three else "眼神 + 50% 强度",
+                        "照片1做底图，眼睛参考照片2，光线参考照片3，柔和一点"
+                        if has_three
+                        else "照片1做底图，眼睛参考照片2，强度50%",
+                    ),
                 ]
-                for ex_index, example in enumerate(examples):
-                    if st.button(example, key=f"example_{ex_index}", width="stretch"):
-                        st.session_state["compose_command_text"] = example
-                        st.rerun()
+                with st.container(border=False, key="p4_inspiration_box"):
+                    st.html(
+                        f'<div style="font-size:11.5px;font-weight:600;color:{TEXT_SECONDARY};'
+                        f'margin:4px 0 4px">场景灵感胶囊 · 点击一键填入</div>'
+                    )
+                    for row_start in (0, 3):
+                        row_cols = st.columns(3, gap="small")
+                        for offset, col in enumerate(row_cols):
+                            ex_index = row_start + offset
+                            cap_label, cap_cmd = inspiration_capsules[ex_index]
+                            with col:
+                                st.button(
+                                    cap_label,
+                                    key=f"example_{ex_index}",
+                                    help=cap_cmd,
+                                    width="stretch",
+                                    on_click=_set_compose_text,
+                                    args=(cap_cmd,),
+                                )
 
+                # ── 紧凑单行解析方式 + DeepSeek 在线配置卡 ──
                 parse_mode = st.radio(
                     "解析方式",
                     ["auto", "llm", "rule"],
                     format_func=lambda value: {
-                        "auto": "混合模式（规则优先，看不懂才问大模型）",
-                        "llm": "强制智能理解（每次都调用 DeepSeek）",
-                        "rule": "只用本地规则（完全不联网）",
+                        "auto": "混合模式（规则优先）",
+                        "llm": "DeepSeek 智能理解",
+                        "rule": "仅本地规则（离线）",
                     }[value],
                     horizontal=True,
                     key="compose_parse_mode",
                 )
-                if parse_mode == "llm" and not is_configured():
-                    st.warning(
-                        "还没配置 DeepSeek key。请在项目根目录新建 .env（可复制 .env.example），"
-                        "填入 DEEPSEEK_API_KEY 后重启应用。",
-                        icon="⚠️",
-                    )
-
-                st.text_input(
-                    "你想怎么合成",
-                    key="compose_command_text",
-                    placeholder="例如：用第1张做底图，取第2张的笑容，光线用第3张的暖光",
-                )
+                _render_deepseek_config_card(parse_mode)
 
                 def run_parse(command_text: str, mode: str) -> None:
                     rule_command = parse_command(command_text, cmd_labels)
@@ -592,7 +1033,7 @@ if active_group_id is not None and len(active_items) >= 2:
                                     chosen = parse_with_llm(command_text, cmd_labels, photos_for_llm)
                                     route = "DeepSeek 语义理解"
                                     used_llm = True
-                                    llm_model = LLM_DEFAULT_MODEL
+                                    llm_model = get_llm_config()[1]
                                 except LLMError as exc:
                                     st.session_state["parsed_llm_error"] = str(exc)
                                     chosen = rule_command

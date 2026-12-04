@@ -30,18 +30,33 @@ class LLMError(RuntimeError):
     """LLM 调用或解析失败。"""
 
 
+def _candidate_dotenv_paths() -> list[Path]:
+    """按优先级返回 .env 候选路径：应用根目录 .env、用户数据目录 .env。"""
+    app_env = Path(__file__).resolve().parent.parent / ".env"
+    paths = [app_env]
+    try:
+        import config
+
+        data_env = config.DATA_DIR / ".env"
+        if data_env.resolve() != app_env.resolve():
+            paths.append(data_env)
+    except Exception:
+        pass
+    return paths
+
+
 def _read_dotenv() -> dict[str, str]:
-    """极简 .env 解析：KEY=VALUE，忽略 # 注释与空行。"""
-    env_path = Path(__file__).resolve().parent.parent / ".env"
-    if not env_path.exists():
-        return {}
+    """极简 .env 解析：KEY=VALUE，忽略 # 注释与空行。用户数据目录覆盖应用根目录。"""
     values: dict[str, str] = {}
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+    for env_path in _candidate_dotenv_paths():
+        if not env_path.exists():
             continue
-        key, value = line.split("=", 1)
-        values[key.strip()] = value.strip().strip('"').strip("'")
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            values[key.strip()] = value.strip().strip('"').strip("'")
     return values
 
 
@@ -79,11 +94,11 @@ def key_problem() -> str:
     已配置时返回空字符串；未配置时返回人能看懂的原因，
     避免用户把"没填"误认为"程序没识别到"。
     """
-    env_path = Path(__file__).resolve().parent.parent / ".env"
+    candidates = _candidate_dotenv_paths()
     raw = _read_dotenv().get("DEEPSEEK_API_KEY", "")
     if not raw:
-        if not env_path.exists():
-            return "项目根目录没有 .env 文件"
+        if not any(p.exists() for p in candidates):
+            return "未找到 .env 文件（可放在用户数据目录或应用根目录）"
         return ".env 里没有 DEEPSEEK_API_KEY 这一行"
     if _is_placeholder(raw):
         return ".env 里的 DEEPSEEK_API_KEY 还是模板占位符，需要整行替换成真实 key"
@@ -115,6 +130,7 @@ SYSTEM_PROMPT = """你是照片合成助手。用户会给出一句中文指令�
 6. 只做组内局部融合，不要承诺换脸、改变姿态或重打光。
 7. 用户说"头发/衣服用某张的颜色"时，把那张填进 hair_source / clothes_source。
    "换发型、换衣服款式"属于生成式重绘，本接口做不到，这两个字段填 null。
+8. reason 保持 30 字以内，不要在字符串里使用英文双引号或换行。
 """
 
 
@@ -132,18 +148,45 @@ def _build_user_prompt(command: str, photos: list[dict[str, Any]]) -> str:
 
 
 def _extract_json(content: str) -> dict[str, Any]:
-    """容忍模型偶尔套 ```json 代码块。"""
-    content = (content or "").strip()
-    if content.startswith("```"):
-        content = re.sub(r"^```(?:json)?\s*", "", content)
-        content = re.sub(r"\s*```$", "", content)
-    try:
-        data = json.loads(content)
-    except json.JSONDecodeError as exc:
-        raise LLMError(f"模型返回内容不是合法 JSON：{exc}") from exc
-    if not isinstance(data, dict):
-        raise LLMError("模型返回的 JSON 不是对象")
-    return data
+    """容忍模型偶尔套 ```json 代码块、前后夹杂说明文字、字符串内含换行或末尾轻度截断。"""
+    text = (content or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+
+    candidates = [text]
+    first_brace = text.find("{")
+    last_brace = text.rfind("}")
+    if first_brace != -1 and last_brace > first_brace:
+        sliced = text[first_brace : last_brace + 1]
+        if sliced != text:
+            candidates.append(sliced)
+
+    last_exc: Exception | None = None
+    for cand in candidates:
+        try:
+            data = json.loads(cand, strict=False)
+            if isinstance(data, dict):
+                return data
+            last_exc = LLMError("模型返回的 JSON 不是对象")
+        except json.JSONDecodeError as exc:
+            last_exc = exc
+
+    # 容错：若仅在末尾字符串字段（常见于 reason）被截断，尝试补齐引号与右花括号
+    if first_brace != -1:
+        tail = text[first_brace:].rstrip()
+        if not tail.endswith("}"):
+            repaired = tail.rstrip(",") + '"}'
+            try:
+                data = json.loads(repaired, strict=False)
+                if isinstance(data, dict) and data.get("base"):
+                    return data
+            except json.JSONDecodeError:
+                pass
+
+    if isinstance(last_exc, LLMError):
+        raise last_exc
+    raise LLMError(f"模型返回内容不是合法 JSON：{last_exc}") from last_exc
 
 
 def _resolve_name(value: Any, labels: list[str]) -> str | None:
@@ -376,43 +419,68 @@ def parse_with_llm(
         raise LLMError("未配置 DEEPSEEK_API_KEY，请在项目根目录 .env 中填写")
 
     photo_info = photos or [{"name": name} for name in labels]
-    payload = {
-        "model": model or default_model,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": _build_user_prompt(command, photo_info)},
-        ],
-        "response_format": {"type": "json_object"},
-        "temperature": 0.2,
-        "stream": False,
-    }
+    base_messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": _build_user_prompt(command, photo_info)},
+    ]
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
 
-    try:
-        response = requests.post(
-            API_URL, json=payload, headers=headers, timeout=TIMEOUT
-        )
-    except requests.RequestException as exc:
-        raise LLMError(f"连接 DeepSeek 失败：{exc}") from exc
+    max_attempts = 3
+    data: dict[str, Any] | None = None
+    last_parse_err: LLMError | None = None
 
-    if response.status_code != 200:
-        detail = ""
+    for attempt in range(max_attempts):
+        messages = list(base_messages)
+        if attempt > 0:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "请严格输出一个完整合法的 JSON 对象，reason 控制在 20 字以内且不要包含双引号。",
+                }
+            )
+        payload = {
+            "model": model or default_model,
+            "messages": messages,
+            "response_format": {"type": "json_object"},
+            "max_tokens": 1024,
+            "temperature": 0.2 if attempt == 0 else 0.0,
+            "stream": False,
+        }
+
         try:
-            detail = response.json().get("error", {}).get("message", "")
-        except ValueError:
-            detail = response.text[:200]
-        raise LLMError(f"DeepSeek 返回 {response.status_code}：{detail}")
+            response = requests.post(
+                API_URL, json=payload, headers=headers, timeout=TIMEOUT
+            )
+        except requests.RequestException as exc:
+            raise LLMError(f"连接 DeepSeek 失败：{exc}") from exc
 
-    try:
-        body = response.json()
-        content = body["choices"][0]["message"]["content"]
-    except (ValueError, KeyError, IndexError) as exc:
-        raise LLMError(f"DeepSeek 响应格式异常：{exc}") from exc
+        if response.status_code != 200:
+            detail = ""
+            try:
+                detail = response.json().get("error", {}).get("message", "")
+            except ValueError:
+                detail = response.text[:200]
+            raise LLMError(f"DeepSeek 返回 {response.status_code}：{detail}")
 
-    data = _extract_json(content)
+        try:
+            body = response.json()
+            content = body["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError) as exc:
+            last_parse_err = LLMError(f"DeepSeek 响应格式异常：{exc}")
+            continue
+
+        try:
+            data = _extract_json(content)
+            break
+        except LLMError as exc:
+            last_parse_err = exc
+            continue
+
+    if data is None:
+        raise last_parse_err or LLMError("模型多次返回均不是合法 JSON")
     base_name = _resolve_name(data.get("base"), labels)
     if base_name is None:
         raise LLMError("模型没有给出有效的底图，请换一句更明确的指令")

@@ -146,6 +146,29 @@ _ICON_PATHS: dict[str, str] = {
     "crown": (
         '<path d="m2 18 2-10 5 4 3-7 3 7 5-4 2 10Z" fill="#FACC15" stroke="#CA8A04"/>'
     ),
+    "settings": (
+        '<circle cx="12" cy="12" r="3"/>'
+        '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06'
+        'a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09'
+        'A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06'
+        'a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09'
+        'A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06'
+        'a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09'
+        'a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06'
+        'a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09'
+        'a1.65 1.65 0 0 0-1.51 1z"/>'
+    ),
+    "cube": (
+        '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8'
+        'a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>'
+        '<polyline points="3.27 6.96 12 12.01 20.73 6.96"/>'
+        '<line x1="12" y1="22.08" x2="12" y2="12"/>'
+    ),
+    "info": (
+        '<circle cx="12" cy="12" r="9.5"/>'
+        '<line x1="12" y1="16" x2="12" y2="11.5"/>'
+        '<line x1="12" y1="8.2" x2="12.01" y2="8.2"/>'
+    ),
 }
 
 
@@ -282,14 +305,29 @@ def _inject_brand_atmosphere() -> None:
                 linear-gradient(165deg, #EEF9F4 0%, #E5F5ED 46%, #F0FAF5 100%) !important;
         }}
         [data-testid="stSidebar"] {{
-            background:
-                url("{scenery_url}") bottom center / 100% auto no-repeat,
-                linear-gradient(180deg, #F1FAF5 0%, #EBF7F0 64%, #E3F3EA 100%) !important;
+            position: relative !important;
+            background: linear-gradient(180deg, #F1FAF5 0%, #EEF9F2 65%, #E6F5EC 100%) !important;
             border-right: 1px solid rgba(255, 255, 255, 0.90) !important;
             box-shadow: 2px 0 18px rgba(18, 68, 48, 0.04) !important;
         }}
+        [data-testid="stSidebar"]::after {{
+            content: "" !important;
+            position: absolute !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            height: 196px !important;
+            background: url("{scenery_url}") bottom center / 100% auto no-repeat !important;
+            -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 36%, #000 72%, #000 100%) !important;
+            mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 36%, #000 72%, #000 100%) !important;
+            pointer-events: none !important;
+            z-index: 0 !important;
+        }}
         [data-testid="stSidebar"] > div:first-child {{
-            padding-bottom: 112px !important;
+            position: relative !important;
+            z-index: 1 !important;
+            background: transparent !important;
+            padding-bottom: 132px !important;
         }}
         [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{
             gap: 0.28rem !important;
@@ -486,6 +524,168 @@ def _sidebar_readonly_item(
     )
 
 
+def _read_local_engine_status() -> list[tuple[str, str, str]]:
+    """轻量动态读取本机运行环境状态（不加载重型模型，毫秒级返回）。"""
+    import importlib.util
+    import config
+
+    rows: list[tuple[str, str, str]] = [
+        ("只读索引引擎", "已就绪 · SQLite + SHA-256", "green"),
+    ]
+
+    has_phash = (
+        importlib.util.find_spec("cv2") is not None
+        and importlib.util.find_spec("numpy") is not None
+    )
+    rows.append(
+        (
+            "感知哈希引擎",
+            "已就绪 · pHash 相似检测" if has_phash else "缺少 OpenCV / NumPy",
+            "green" if has_phash else "amber",
+        )
+    )
+
+    models_dir = Path(getattr(config, "BASE_DIR", Path(__file__).resolve().parent.parent)) / "models"
+    has_mp = importlib.util.find_spec("mediapipe") is not None
+    has_lm = (models_dir / "face_landmarker.task").is_file()
+    if has_mp and has_lm:
+        rows.append(("人脸定位模块", "已就绪 · 478 点精确定位", "green"))
+    else:
+        rows.append(("人脸定位模块", "基础定位模式", "slate"))
+
+    has_seg = (models_dir / "selfie_multiclass_256x256.tflite").is_file()
+    rows.append(
+        (
+            "区域分割模块",
+            "已就绪 · 局部改色可用" if has_seg else "未安装分割模型",
+            "green" if has_seg else "neutral",
+        )
+    )
+
+    try:
+        from modules.llm_client import get_config as _get_llm_cfg
+
+        api_key, model_name = _get_llm_cfg()
+        if api_key:
+            rows.append(("DeepSeek API", f"已配置 · {model_name}", "green"))
+        else:
+            rows.append(("DeepSeek API", "未配置 · 纯本地离线", "neutral"))
+    except Exception:
+        rows.append(("DeepSeek API", "未配置 · 纯本地离线", "neutral"))
+
+    return rows
+
+
+def _sidebar_system_settings(threshold_val: int) -> None:
+    """渲染侧边栏底部可交互「系统设置」三项轻量气泡弹窗，自然过渡到底部远山松林。"""
+    import config
+
+    app_ver = str(getattr(config, "APP_VERSION", "0.6.0-beta.1"))
+
+    inject_key_css(
+        f"""
+        .st-key-mo_sys_settings {{
+            margin: 10px 4px 0 !important;
+            padding: 10px 2px 2px !important;
+            border-top: 1px solid rgba(15, 45, 42, 0.08) !important;
+        }}
+        .st-key-mo_sys_settings [data-testid="stVerticalBlock"] {{
+            gap: 0.14rem !important;
+        }}
+        .st-key-mo_sys_settings [data-testid="stPopover"] > button,
+        .st-key-mo_sys_settings button {{
+            background: transparent !important;
+            border: 1px solid transparent !important;
+            border-radius: 10px !important;
+            padding: 5px 10px !important;
+            min-height: 34px !important;
+            justify-content: flex-start !important;
+            color: #1D352E !important;
+            font-size: 14.5px !important;
+            font-weight: 500 !important;
+            box-shadow: none !important;
+            transition: background 0.16s ease, color 0.16s ease !important;
+        }}
+        .st-key-mo_sys_settings [data-testid="stPopover"] > button:hover,
+        .st-key-mo_sys_settings button:hover {{
+            background: rgba(22, 163, 74, 0.10) !important;
+            color: {PRIMARY_HOVER} !important;
+        }}
+        .st-key-mo_sys_settings [data-testid="stPopover"] > button p {{
+            font-size: 14.5px !important;
+            font-weight: 500 !important;
+            color: inherit !important;
+        }}
+        .st-key-mo_sys_settings [data-testid="stPopover"] > button [data-testid="stIconMaterial"] {{
+            font-size: 18px !important;
+            color: #2C423D !important;
+        }}
+        .st-key-mo_sys_settings [data-testid="stPopover"] > button svg {{
+            opacity: 0.35 !important;
+            margin-left: auto !important;
+        }}
+        """
+    )
+
+    with st.container(key="mo_sys_settings"):
+        st.html(
+            '<div style="font-size:12px;font-weight:600;color:#526C65;'
+            'padding:0 10px 4px;letter-spacing:0.02em;user-select:none">系统设置</div>'
+        )
+
+        with st.popover("检测规则", icon=":material/settings:", width="stretch"):
+            st.html(
+                f'<div style="font-size:14px;font-weight:700;color:{TEXT_PRIMARY};margin-bottom:6px">'
+                f'重复与相似检测规则</div>'
+                f'<div style="font-size:12.5px;color:{TEXT_SECONDARY};line-height:1.6;margin-bottom:8px">'
+                f'• <b>完全重复</b>：通过 <code>SHA-256</code> 文件指纹 100% 精确校验字节一致性。<br/>'
+                f'• <b>视觉相似</b>：通过 <code>pHash</code> 感知哈希计算画面差异度（当前默认阈值 <b>≤ {int(threshold_val)}</b>，数值越小越严格）。<br/>'
+                f'• <b>只读保护</b>：检测全程仅读取文件并建立本地索引，绝不自动删除或改动原图。'
+                f'</div>'
+            )
+            try:
+                st.page_link(
+                    "pages/2_重复检测.py",
+                    label="前往「重复检测」调整阈值",
+                    icon=":material/arrow_forward:",
+                    width="stretch",
+                )
+            except (KeyError, StreamlitAPIException):
+                st.caption("可在左侧「重复检测」页面调整严格度阈值。")
+
+        with st.popover("本地引擎", icon=":material/deployed_code:", width="stretch"):
+            st.html(
+                f'<div style="font-size:14px;font-weight:700;color:{TEXT_PRIMARY};margin-bottom:6px">'
+                f'本地运行环境状态</div>'
+            )
+            status_rows = _read_local_engine_status()
+            rows_markup = []
+            for title, status_text, tone in status_rows:
+                rows_markup.append(
+                    f'<div style="display:flex;align-items:center;justify-content:space-between;'
+                    f'gap:10px;padding:5px 0;border-bottom:1px solid rgba(15,41,30,0.06)">'
+                    f'<span style="font-size:12.5px;font-weight:600;color:{TEXT_PRIMARY};white-space:nowrap">'
+                    f'{html.escape(title)}</span>'
+                    f'{semantic_badge_html(status_text, tone)}</div>'
+                )
+            st.html(f'<div>{"".join(rows_markup)}</div>')
+            st.caption("本地分析与图像处理均在本机完成；仅在主动调用 DeepSeek 语义理解时发送文件名与统计摘要。")
+
+        with st.popover("关于我们", icon=":material/info:", width="stretch"):
+            st.html(
+                f'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">'
+                f'<span style="font-size:14.5px;font-weight:800;color:{TEXT_PRIMARY}">MediaOrganizer-Pro</span>'
+                f'{semantic_badge_html(f"v{app_ver}", "green")}</div>'
+                f'<div style="font-size:12.5px;color:{TEXT_SECONDARY};line-height:1.6;margin-bottom:8px">'
+                f'面向个人与摄影整理的本地媒体智能工作台，覆盖目录扫描、重复与相似检测、照片分组、本地 AI 合成与选片导出全流程。'
+                f'</div>'
+                f'<div style="font-size:12px;color:{PRIMARY_HOVER};background:{HIGHLIGHT_BG};'
+                f'padding:8px 10px;border-radius:10px;line-height:1.5">'
+                f'<b>隐私承诺</b>：所有分析均在本地完成，原始文件零修改、绝不自动删除或私自上传原图。'
+                f'</div>'
+            )
+
+
 def render_sidebar_nav(active_page: str = "") -> None:
     """渲染标杆级松林花海侧边栏（保留原生 st.page_link 与多页路由）。"""
     threshold_val = st.session_state.get("dedup_threshold", 15)
@@ -528,9 +728,7 @@ def render_sidebar_nav(active_page: str = "") -> None:
         _nav_item("pages/5_结果管理与选片.py", "选片导出", ":material/fact_check:", active_page, "select")
         _sidebar_readonly_item("存储清理", reclaim_note, "storage", accent=has_reclaim)
 
-        _nav_group_title("运行状态")
-        _sidebar_readonly_item("检测规则", f"≤ {threshold_val}", "layers")
-        _sidebar_readonly_item("本地引擎", "只读原图", "check", accent=True)
+        _sidebar_system_settings(threshold_val)
 
 
 def apply_workbench_chrome(
