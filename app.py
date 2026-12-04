@@ -1,54 +1,95 @@
+"""MediaOrganizer-Pro 媒体库概览首页（纯前端工作台总览）。"""
+
+from __future__ import annotations
+
+from contextlib import closing
 import html
 
 import streamlit as st
 
 from config import APP_NAME
-from database import get_all_media, init_database
-from modules.ui_theme import (
-    apply_theme,
-    badge_html,
+from database import get_all_media, get_connection, init_database
+from ui.components import (
+    CARD_BG,
+    CARD_BORDER,
+    GLASS_BLUR,
+    HIGHLIGHT_BG,
+    PRIMARY,
+    PRIMARY_HOVER,
+    RADIUS_CARD,
+    SHADOW_CARD,
+    SURFACE_HOVER,
+    SURFACE_PANEL,
+    SURFACE_SUBTLE,
+    TEXT_PRIMARY,
+    TEXT_SECONDARY,
+    apply_workbench_chrome,
     empty_state_card,
+    encode_card_thumb_uri,
     format_file_size,
     hero_banner,
-    kpi_card,
+    inject_key_css,
     page_header,
+    render_kpi_row,
+    render_media_thumb_card,
     section_label,
+    semantic_badge_html,
+    svg_icon_img,
 )
 
-
 # ==========================
-# 1. 页面配置与主题
-# ==========================
-
-apply_theme(APP_NAME, "🗂️", active_page="home")
-
-
-# ==========================
-# 2. 初始化数据库
+# 1. 页面底座与数据库初始化
 # ==========================
 
+apply_workbench_chrome(APP_NAME, ":material/home:", active_page="home")
 init_database()
 
-
-# ==========================
-# 3. 页面标题与隐私声明
-# ==========================
+inject_key_css(
+    f"""
+    .st-key-home_workflow_card,
+    .st-key-home_recent_card,
+    .st-key-home_status_card {{
+        background: {CARD_BG};
+        backdrop-filter: {GLASS_BLUR};
+        -webkit-backdrop-filter: {GLASS_BLUR};
+        border-top: 1.5px solid rgba(255, 255, 255, 1) !important;
+        border-left: 1.5px solid rgba(255, 255, 255, 0.92) !important;
+        border-right: 1px solid {CARD_BORDER} !important;
+        border-bottom: 1px solid rgba(162, 202, 192, 0.52) !important;
+        border-radius: {RADIUS_CARD} !important;
+        box-shadow: {SHADOW_CARD};
+        margin-top: 2px;
+    }}
+    .st-key-home_workflow_card a {{
+        border: 1px solid rgba(255, 255, 255, 0.90) !important;
+        border-radius: 999px !important;
+        background: rgba(255, 255, 255, 0.72) !important;
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        box-shadow: 0 2px 8px rgba(16, 110, 68, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+        transition: background 0.16s ease, box-shadow 0.16s ease;
+    }}
+    .st-key-home_workflow_card a:hover {{
+        background: {SURFACE_HOVER} !important;
+        border-color: rgba(22, 163, 74, 0.24) !important;
+        box-shadow: 0 4px 12px rgba(21, 128, 61, 0.14) !important;
+    }}
+    .st-key-home_workflow_card a p {{
+        font-size: 14px !important;
+        font-weight: 600 !important;
+        color: {PRIMARY_HOVER} !important;
+    }}
+    """
+)
 
 page_header(
     "",
     "媒体库概览",
-    "本地照片与视频智能整理工作台 · 扫描、去重、分组与智能选片",
+    "所有分析都在本机完成，原始文件只读不动 · 扫描、去重、分组、AI 合成与智能选片一站式工作台",
 )
-
-hero_banner(
-    "PRIVACY FIRST · 全程本地处理",
-    "所有分析都在本机完成，原始文件只读不动",
-    "自动为您整理本地文件夹中的照片与视频，识别完全重复或画面相似的图片，并提供清晰的保留与选片建议。任何一步都不会自动删除您的原始文件。",
-)
-
 
 # ==========================
-# 4. 媒体库统计概览（4 格 KPI 卡片）
+# 2. 媒体库统计概览（4 格圆角图标 KPI 卡片）
 # ==========================
 
 media_list = get_all_media()
@@ -56,94 +97,200 @@ image_count = sum(1 for item in media_list if item["file_type"] == "image")
 video_count = sum(1 for item in media_list if item["file_type"] == "video")
 total_size = sum(int(item["file_size"] or 0) for item in media_list)
 
-col1, col2, col3, col4 = st.columns(4)
-with col1:
-    kpi_card("媒体文件总数", f"{len(media_list):,}", tone="green", icon="folder")
-with col2:
-    kpi_card("图片数量", f"{image_count:,}", tone="blue", icon="image")
-with col3:
-    kpi_card("视频数量", f"{video_count:,}", tone="purple", icon="video")
-with col4:
-    kpi_card("总占用空间", format_file_size(total_size), tone="amber", icon="storage")
-
+render_kpi_row(
+    [
+        {
+            "label": "媒体文件总数",
+            "value": f"{len(media_list):,} 项",
+            "tone": "green",
+            "icon": "folder",
+            "subtext": "已索引本地记录",
+            "asset": "kpi_scan.png",
+        },
+        {
+            "label": "图片数量",
+            "value": f"{image_count:,} 张",
+            "tone": "slate",
+            "icon": "image",
+            "subtext": "支持查重、分组与选片",
+            "asset": "kpi_groups.png",
+        },
+        {
+            "label": "视频数量",
+            "value": f"{video_count:,} 项",
+            "tone": "purple",
+            "icon": "video",
+            "subtext": "保留只读索引信息",
+        },
+        {
+            "label": "总占用空间",
+            "value": format_file_size(total_size),
+            "tone": "amber",
+            "icon": "storage",
+            "subtext": "原始目录只读统计",
+            "asset": "kpi_space.png",
+        },
+    ]
+)
 
 # ==========================
-# 5. 下方双栏：最近导入媒体 + 快速开始
+# 3. 5 大核心流程快捷入口卡片网格
 # ==========================
 
-left_col, right_col = st.columns([3, 2])
+WORKFLOW_ENTRIES = [
+    (
+        "01",
+        "本地媒体扫描",
+        "选择本机文件夹建立索引，自动识别图片与视频元数据。",
+        "pages/1_本地媒体扫描.py",
+        ":material/folder_open:",
+        "进入扫描",
+    ),
+    (
+        "02",
+        "重复与相似检测",
+        "通过 SHA-256 与 pHash 找出完全重复和连拍相似照片组。",
+        "pages/2_重复检测.py",
+        ":material/content_copy:",
+        "开始查重",
+    ),
+    (
+        "03",
+        "照片分组管理",
+        "按条件筛选媒体、转换候选组或自由创建自定义照片组。",
+        "pages/3_媒体浏览与照片组.py",
+        ":material/photo_library:",
+        "管理分组",
+    ),
+    (
+        "04",
+        "本地 AI 合成",
+        "对同组照片进行表情、光线融合或局部改色与重绘预览。",
+        "pages/4_AI合成.py",
+        ":material/auto_awesome:",
+        "前往合成",
+    ),
+    (
+        "05",
+        "结果管理与选片",
+        "对比多版本合成作品，按画质评分挑选并标记保留照片。",
+        "pages/5_结果管理与选片.py",
+        ":material/fact_check:",
+        "选片导出",
+    ),
+]
+
+with st.container(border=True, key="home_workflow_card"):
+    section_label("核心整理流程", "按顺序推进，支持随时切换任意步骤")
+    step_cols = st.columns(5, gap="small")
+    for col, (step_code, title, desc, target_page, icon_name, link_label) in zip(
+        step_cols, WORKFLOW_ENTRIES
+    ):
+        with col:
+            st.html(
+                f'<div style="background:{SURFACE_PANEL};'
+                f'backdrop-filter:blur(12px) saturate(150%);-webkit-backdrop-filter:blur(12px) saturate(150%);'
+                f'border-top:1px solid rgba(255,255,255,0.95);border-left:1px solid rgba(255,255,255,0.85);'
+                f'border-right:1px solid rgba(255,255,255,0.42);border-bottom:1px solid rgba(170,208,202,0.40);'
+                f'box-shadow:0 4px 14px -4px rgba(15,62,58,0.07), inset 0 1px 0 rgba(255,255,255,0.92);'
+                f'border-radius:14px;padding:13px 13px 11px;margin-bottom:8px;height:124px;'
+                f'box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-start">'
+                f'<div style="display:inline-flex;align-items:center;padding:2px 8px;'
+                f'border-radius:999px;background:{HIGHLIGHT_BG};color:{PRIMARY};'
+                f'font-size:11px;font-weight:700;margin-bottom:8px">STEP {step_code}</div>'
+                f'<div style="font-size:14px;font-weight:600;color:{TEXT_PRIMARY};margin-bottom:4px">'
+                f'{html.escape(title)}</div>'
+                f'<div style="font-size:12px;color:{TEXT_SECONDARY};line-height:1.45">'
+                f'{html.escape(desc)}</div></div>'
+            )
+            st.page_link(target_page, label=link_label, icon=icon_name, width="stretch")
+
+# ==========================
+# 4. 下方双栏：最近导入媒体缩略图 + 工作台状态摘要
+# ==========================
+
+left_col, right_col = st.columns([3.1, 1.9], gap="small")
 
 with left_col:
-    with st.container(border=True):
-        section_label("最近导入媒体", f"共 {len(media_list)} 条记录")
+    with st.container(border=True, key="home_recent_card", height="stretch"):
+        section_label("最近导入媒体", f"共 {len(media_list)} 条记录 · 展示最新 4 项")
         if media_list:
-            rows_html = [
-                '<div style="display:flex;align-items:center;justify-content:space-between;'
-                'gap:12px;padding:6px 4px 8px;border-bottom:1px solid #E2E8E3;'
-                'font-size:11px;font-weight:600;color:#6B7A73">'
-                '<div style="flex:1">文件名</div>'
-                '<div style="display:flex;align-items:center;gap:14px;flex-shrink:0">'
-                '<span style="min-width:44px;text-align:center">类型</span>'
-                '<span style="min-width:62px;text-align:right">大小</span>'
-                '<span style="min-width:76px;text-align:right">拍摄日期</span>'
-                '</div></div>'
-            ]
-            for item in media_list[:5]:
-                fname = html.escape(item["file_name"])
-                is_img = item["file_type"] == "image"
-                type_badge = badge_html("图片" if is_img else "视频", "green" if is_img else "purple")
-                size_str = format_file_size(item["file_size"])
-                date_str = html.escape(str(item["capture_time"] or "未记录")[:10])
-                rows_html.append(
-                    f'<div style="display:flex;align-items:center;justify-content:space-between;'
-                    f'gap:12px;padding:10px 4px;border-bottom:1px solid #EDF1EE">'
-                    f'<div style="min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;'
-                    f'white-space:nowrap;font-size:13px;font-weight:500;color:#1F2E28" '
-                    f'title="{fname}">{fname}</div>'
-                    f'<div style="display:flex;align-items:center;gap:14px;flex-shrink:0">'
-                    f'{type_badge}'
-                    f'<span style="font-size:12px;color:#6B7A73;min-width:62px;text-align:right">{size_str}</span>'
-                    f'<span style="font-size:12px;color:#8A9891;min-width:76px;text-align:right">{date_str}</span>'
-                    f'</div></div>'
+            with closing(get_connection()) as conn:
+                exists = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='media_thumbnails'"
+                ).fetchone()
+                thumbnails = (
+                    {
+                        row["media_id"]: row["thumbnail_path"]
+                        for row in conn.execute(
+                            "SELECT media_id, thumbnail_path FROM media_thumbnails"
+                        ).fetchall()
+                    }
+                    if exists
+                    else {}
                 )
-            st.markdown(
-                f'<div style="margin-top:-4px">{"".join(rows_html)}</div>',
-                unsafe_allow_html=True,
+            thumb_cols = st.columns(4, gap="small")
+            for idx, item in enumerate(media_list[:4]):
+                with thumb_cols[idx]:
+                    is_video = item["file_type"] == "video"
+                    thumb_uri = encode_card_thumb_uri(
+                        thumbnails.get(item["id"]),
+                        None if is_video else item["file_path"],
+                        width=320,
+                        height=240,
+                    )
+                    size_str = format_file_size(item["file_size"])
+                    date_str = str(item["capture_time"] or "已索引")[:10]
+                    render_media_thumb_card(
+                        thumb_uri=thumb_uri,
+                        file_name=item["file_name"],
+                        meta_text=f"{size_str} · {date_str}",
+                        is_video=is_video,
+                    )
+            st.space("stretch")
+            st.page_link(
+                "pages/3_媒体浏览与照片组.py",
+                label="浏览全部媒体与照片组",
+                icon=":material/photo_library:",
+                width="content",
             )
         else:
-            empty_state_card("媒体库暂无记录", "点击右侧「本地媒体扫描」选择文件夹即可开始导入")
+            empty_state_card(
+                "媒体库暂无记录",
+                "点击上方「进入扫描」选择本地文件夹，即可开始建立媒体索引。",
+            )
 
 with right_col:
-    with st.container(border=True):
-        section_label("快速开始", "按顺序完成整理")
-        st.page_link(
-            "pages/1_本地媒体扫描.py",
-            label="1. 本地媒体扫描 — 导入文件夹建立索引",
-            icon="📂",
-            use_container_width=True,
+    with st.container(border=True, key="home_status_card", height="stretch"):
+        section_label("工作台状态", "本地运行与安全策略")
+        check_icon = svg_icon_img("check_sm", PRIMARY, size=14, stroke_width=2.5)
+        status_items = [
+            ("原图安全策略", "全程只读，绝不自动删除或覆盖原文件"),
+            ("本地索引库", f"已记录 {len(media_list)} 项媒体（图片 {image_count} · 视频 {video_count}）"),
+            ("合成与版本管理", "所有 AI 合成先预览后入库，保留完整版本链"),
+        ]
+        rows = "".join(
+            f'<div style="display:flex;align-items:flex-start;gap:9px;padding:10px 12px;'
+            f'border-radius:12px;background:{SURFACE_PANEL};'
+            f'border-top:1px solid rgba(255,255,255,0.94);border-left:1px solid rgba(255,255,255,0.82);'
+            f'border-right:1px solid rgba(255,255,255,0.38);border-bottom:1px solid rgba(170,208,202,0.38);'
+            f'box-shadow:0 3px 10px -3px rgba(15,62,58,0.06), inset 0 1px 0 rgba(255,255,255,0.9);margin-bottom:8px">'
+            f'<span style="width:20px;height:20px;border-radius:50%;background:{HIGHLIGHT_BG};'
+            f'display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px">'
+            f'{check_icon}</span>'
+            f'<div style="min-width:0">'
+            f'<div style="font-size:13px;font-weight:600;color:{TEXT_PRIMARY}">{html.escape(k)}</div>'
+            f'<div style="font-size:12px;color:{TEXT_SECONDARY};margin-top:2px;line-height:1.45">'
+            f'{html.escape(v)}</div></div></div>'
+            for k, v in status_items
         )
-        st.page_link(
-            "pages/2_重复检测.py",
-            label="2. 重复与相似检测 — 找出冗余和连拍照片",
-            icon="🔍",
-            use_container_width=True,
+        st.html(rows)
+        threshold_val = st.session_state.get("dedup_threshold", 15)
+        threshold_badge = semantic_badge_html(f"pHash ≤ {threshold_val}", "green")
+        st.html(
+            f'<div style="display:flex;align-items:center;justify-content:space-between;'
+            f'padding-top:4px;font-size:12px;color:{TEXT_SECONDARY}">'
+            f'<span>当前检测默认阈值</span>'
+            f'{threshold_badge}'
+            f'</div>'
         )
-        st.page_link(
-            "pages/3_媒体浏览与照片组.py",
-            label="3. 媒体浏览与照片组 — 筛选并整理相册分组",
-            icon="🖼️",
-            use_container_width=True,
-        )
-        st.page_link(
-            "pages/4_AI合成.py",
-            label="4. AI 最佳瞬间合成 — 组内照片智能融合",
-            icon="🪄",
-            use_container_width=True,
-        )
-        st.page_link(
-            "pages/5_结果管理与选片.py",
-            label="5. 结果管理与选片 — 画质评分与保留标记",
-            icon="✨",
-            use_container_width=True,
-        )
-        st.caption("全程只读原始文件 · 数据仅保存在本地")

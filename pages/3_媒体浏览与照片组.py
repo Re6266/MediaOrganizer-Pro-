@@ -1,3 +1,8 @@
+"""媒体浏览与照片组：筛选媒体、查看候选组并管理自定义照片组（纯前端重构版）。"""
+
+from __future__ import annotations
+
+import html
 from pathlib import Path
 
 import streamlit as st
@@ -10,38 +15,113 @@ from modules.media_library import (
     list_media,
     remove_group_member,
 )
-from modules.ui_theme import (
-    apply_theme,
-    badge_html,
+from ui.components import (
+    CARD_BG,
+    CARD_BORDER,
+    DIVIDER_HAIRLINE,
+    GLASS_BLUR,
+    RADIUS_CARD,
+    SHADOW_CARD,
+    SURFACE_PANEL,
+    TEXT_PRIMARY,
+    TEXT_SECONDARY,
+    apply_workbench_chrome,
+    empty_state_card,
+    encode_card_thumb_uri,
     format_file_size,
+    inject_key_css,
     page_header,
+    render_media_thumb_card,
+    render_workflow_stepper,
     section_label,
-    workflow_stepper,
+    semantic_badge_html,
+    soft_expander_css,
+    soft_secondary_buttons_css,
 )
 
-apply_theme("媒体浏览与照片组", "🖼️", active_page="gallery")
+apply_workbench_chrome("媒体浏览与照片组", ":material/photo_library:", active_page="gallery")
 page_header(
     "",
     "媒体浏览与照片组",
     "按条件筛选媒体，查看系统识别的候选组，或创建自定义照片组。所有分组仅保存在本地库，不会改动原始文件。",
 )
-workflow_stepper(3)
+render_workflow_stepper(3)
+
+inject_key_css(
+    f"""
+    .st-key-p3_filter_card,
+    .st-key-p3_media_card,
+    .st-key-p3_detected_card,
+    .st-key-p3_manual_card {{
+        background: {CARD_BG};
+        backdrop-filter: {GLASS_BLUR};
+        -webkit-backdrop-filter: {GLASS_BLUR};
+        border-top: 1.5px solid rgba(255, 255, 255, 1) !important;
+        border-left: 1.5px solid rgba(255, 255, 255, 0.92) !important;
+        border-right: 1px solid {CARD_BORDER} !important;
+        border-bottom: 1px solid rgba(162, 202, 192, 0.52) !important;
+        border-radius: {RADIUS_CARD} !important;
+        box-shadow: {SHADOW_CARD};
+        margin-bottom: 2px;
+    }}
+    .st-key-p3_detected_card button,
+    .st-key-p3_manual_card button {{
+        white-space: nowrap;
+    }}
+    """
+    + soft_secondary_buttons_css(["p3_detected_card", "p3_manual_card"])
+    + soft_expander_css(["p3_media_card", "p3_manual_card"])
+)
 
 
-def show_thumbnail(item, caption_prefix=""):
-    """统一展示缩略图，缺失时给出提示。"""
-    thumbnail = item.get("thumbnail_path")
-    if thumbnail and Path(thumbnail).is_file():
-        st.image(thumbnail, use_container_width=True)
-    else:
-        st.info("暂无缩略图")
-    if caption_prefix:
-        st.caption(f"{caption_prefix}{item['file_name']}")
+def _render_item_thumb_card(item: dict, *, show_meta: bool = True) -> None:
+    """使用人像偏上裁剪（center 20%）的 4:3 缩略图卡片展示媒体，缺失时自动回退原图。"""
+    is_video = item.get("file_type") == "video"
+    thumb_uri = encode_card_thumb_uri(
+        item.get("thumbnail_path"),
+        None if is_video else item.get("file_path"),
+        width=360,
+        height=270,
+    )
+    meta_text = ""
+    if show_meta:
+        kind_txt = "视频" if is_video else "图片"
+        dim_txt = (
+            f"{item['width']}×{item['height']}"
+            if item.get("width") and item.get("height")
+            else "-"
+        )
+        meta_text = f"{kind_txt} · {dim_txt}"
+    render_media_thumb_card(
+        thumb_uri=thumb_uri,
+        file_name=item["file_name"],
+        meta_text=meta_text,
+        is_video=is_video,
+    )
 
 
-with st.container(border=True):
-    section_label("筛选媒体")
-    left, middle, right, date_col = st.columns([2, 1.2, 2, 1.8])
+@st.dialog("照片详情", width="medium")
+def _open_item_detail_dialog(item: dict) -> None:
+    """在模态弹窗中展示高清预览与完整元数据，避免撑乱 4 列卡片网格。"""
+    st.markdown(f"**{item['file_name']}**")
+    preview = item["file_path"] if item["file_type"] == "image" else None
+    if preview and Path(preview).is_file():
+        st.image(preview, width="stretch")
+    m1, m2 = st.columns(2)
+    m1.caption(f"拍摄时间：{item['capture_time'] or '未记录'}")
+    m2.caption(f"文件大小：{format_file_size(item['file_size'])}")
+    if item.get("width") and item.get("height"):
+        st.caption(f"分辨率：{item['width']} × {item['height']}")
+    st.code(item["file_path"], language=None)
+
+
+# ==========================
+# 1. 筛选查询卡片
+# ==========================
+
+with st.container(border=True, key="p3_filter_card"):
+    section_label("筛选媒体", "支持按文件名、类型、路径与拍摄日期组合查询")
+    left, middle, right, date_col = st.columns([2.0, 1.15, 2.0, 1.85], gap="small")
     keyword = left.text_input("文件名关键词", placeholder="输入文件名筛选…")
     kind_label = middle.selectbox("媒体类型", ["全部", "图片", "视频"])
     folder = right.text_input("路径包含", placeholder="例如：2024婚礼")
@@ -52,58 +132,78 @@ start = dates[0] if isinstance(dates, tuple) and len(dates) == 2 else None
 end = dates[1] if isinstance(dates, tuple) and len(dates) == 2 else None
 media = list_media(keyword, kind, folder, start, end)
 
-with st.container(border=True):
+# ==========================
+# 2. 媒体库网格卡片
+# ==========================
+
+with st.container(border=True, key="p3_media_card"):
     section_label("媒体库", f"共 {len(media)} 项")
     if not media:
-        st.info("没有符合条件的媒体。请先在「本地媒体扫描」建立索引，或放宽筛选条件。")
+        empty_state_card(
+            "没有符合条件的媒体",
+            "请先在「本地扫描」建立索引，或放宽上方筛选条件。",
+        )
     else:
-        cards = st.columns(4)
+        cards = st.columns(4, gap="medium")
         for index, item in enumerate(media):
             with cards[index % 4]:
-                show_thumbnail(item)
-                st.write(f"**{item['file_name']}**")
-                st.caption(
-                    f"{'图片' if item['file_type'] == 'image' else '视频'} · "
-                    f"{item['width'] or '-'} × {item['height'] or '-'}"
-                )
-                with st.expander("查看详情"):
-                    preview = item["file_path"] if item["file_type"] == "image" else None
-                    if preview and Path(preview).is_file():
-                        st.image(preview, use_container_width=True)
-                    st.write("拍摄时间：", item["capture_time"] or "未记录")
-                    st.write("文件大小：", format_file_size(item["file_size"]))
-                    st.code(item["file_path"], language=None)
+                _render_item_thumb_card(item, show_meta=True)
+                if st.button(
+                    "查看详情",
+                    key=f"p3_detail_{item['id']}",
+                    width="stretch",
+                ):
+                    _open_item_detail_dialog(item)
 
-with st.container(border=True):
-    section_label("系统识别候选组", "可直接复制为可编辑照片组")
+# ==========================
+# 3. 系统识别候选组
+# ==========================
+
+with st.container(border=True, key="p3_detected_card"):
+    section_label("系统识别候选组", "可直接转换为可编辑照片组用于 AI 合成与选片")
     detected = list_detected_groups()
     if not detected:
-        st.info("暂无候选组。请先前往「重复检测」运行一次检测。")
+        empty_state_card(
+            "暂无候选组",
+            "请先前往「重复检测」运行一次检测，识别结果将自动同步至此。",
+        )
     else:
         for group in detected:
-            with st.container(border=True):
-                st.markdown(
-                    f"**{group['kind']}组 #{group['group_id']}** &nbsp; "
-                    f"{badge_html(str(len(group['members'])) + ' 项', 'green')}",
-                    unsafe_allow_html=True,
+            sub_key = f"p3_det_grp_{group['kind']}_{group['group_id']}"
+            inject_key_css(
+                f".st-key-{sub_key} {{ background: {SURFACE_PANEL}; border: none !important; "
+                f"border-radius: 12px !important; padding: 14px 16px; margin-bottom: 10px; }}"
+            )
+            with st.container(border=False, key=sub_key):
+                title_txt = html.escape(f"{group['kind']}组 #{group['group_id']}")
+                count_badge = semantic_badge_html(f"{len(group['members'])} 项", "green")
+                st.html(
+                    f'<div style="display:flex;align-items:center;justify-content:space-between;'
+                    f'gap:8px;padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid {DIVIDER_HAIRLINE}">'
+                    f'<span style="font-size:14px;font-weight:600;color:{TEXT_PRIMARY}">{title_txt}</span>'
+                    f'{count_badge}</div>'
                 )
-                previews = st.columns(min(4, len(group["members"])))
-                for index, member in enumerate(group["members"]):
-                    with previews[index % len(previews)]:
-                        show_thumbnail(member)
+                previews = st.columns(4, gap="small")
+                for index, member in enumerate(group["members"][:8]):
+                    with previews[index % 4]:
+                        _render_item_thumb_card(member, show_meta=False)
+
                 labels = {
                     f"{member['file_name']} 〔#{member['id']}〕": member
                     for member in group["members"]
                 }
-                chosen = st.multiselect(
+                c_pick, c_btn = st.columns([3.8, 1.3], vertical_alignment="bottom", gap="small")
+                chosen = c_pick.multiselect(
                     "选择要加入照片组的成员",
                     list(labels),
                     default=list(labels),
                     key=f"pick_{group['kind']}_{group['group_id']}",
                 )
-                if st.button(
+                if c_btn.button(
                     "保存为可编辑照片组",
+                    type="primary",
                     key=f"copy_{group['kind']}_{group['group_id']}",
+                    width="stretch",
                 ):
                     try:
                         new_group_id = create_manual_group(
@@ -116,13 +216,18 @@ with st.container(border=True):
                     except ValueError as exc:
                         st.error(str(exc))
 
-with st.container(border=True):
-    section_label("自定义照片组管理", "自由组合照片进行后续选片")
+# ==========================
+# 4. 自定义照片组管理
+# ==========================
+
+with st.container(border=True, key="p3_manual_card"):
+    section_label("自定义照片组管理", "自由组合照片进行 AI 合成或质量选片")
     options = {f"{item['file_name']} 〔#{item['id']}〕": item["id"] for item in media}
-    with st.form("create_manual_group", clear_on_submit=True):
-        name = st.text_input("新照片组名称", placeholder="例如：2024春游精选")
-        selected = st.multiselect("选择至少两张媒体", list(options))
-        submitted = st.form_submit_button("创建照片组", type="primary")
+    with st.form("create_manual_group", clear_on_submit=True, border=False):
+        f1, f2, f3 = st.columns([1.6, 2.8, 1.0], vertical_alignment="bottom", gap="small")
+        name = f1.text_input("新照片组名称", placeholder="例如：2024春游精选")
+        selected = f2.multiselect("选择至少两张媒体", list(options), placeholder="请选择照片")
+        submitted = f3.form_submit_button("创建照片组", type="primary", width="stretch")
     if submitted:
         try:
             group_id = create_manual_group(name, [options[label] for label in selected])
@@ -135,30 +240,51 @@ with st.container(border=True):
     if not manual_groups:
         st.caption("尚未创建自定义照片组。")
     for group in manual_groups:
-        with st.container(border=True):
-            st.markdown(
-                f"**{group['group_name']}** &nbsp; {badge_html(str(len(group['members'])) + ' 项', 'green')}",
-                unsafe_allow_html=True,
+        m_key = f"p3_man_grp_{group['group_id']}"
+        inject_key_css(
+            f".st-key-{m_key} {{ background: {SURFACE_PANEL}; border: none !important; "
+            f"border-radius: 12px !important; padding: 14px 16px; margin-bottom: 10px; }}"
+        )
+        with st.container(border=False, key=m_key):
+            safe_gname = html.escape(str(group["group_name"]))
+            g_badge = semantic_badge_html(f"{len(group['members'])} 项", "green")
+            st.html(
+                f'<div style="display:flex;align-items:center;justify-content:space-between;'
+                f'gap:8px;padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid {DIVIDER_HAIRLINE}">'
+                f'<span style="font-size:14px;font-weight:600;color:{TEXT_PRIMARY}">{safe_gname}</span>'
+                f'{g_badge}</div>'
             )
-            member_previews = st.columns(4)
+            member_previews = st.columns(4, gap="small")
             for index, member in enumerate(group["members"]):
                 with member_previews[index % 4]:
-                    show_thumbnail(member)
+                    _render_item_thumb_card(member, show_meta=False)
+
             member_ids = {member["id"] for member in group["members"]}
             available = [
                 label for label, media_id in options.items() if media_id not in member_ids
             ]
-            add_labels = st.multiselect(
-                "添加成员", available, key=f"add_{group['group_id']}"
+            add_c1, add_c2 = st.columns([3.8, 1.2], vertical_alignment="bottom", gap="small")
+            add_labels = add_c1.multiselect(
+                "添加成员", available, key=f"add_{group['group_id']}", placeholder="请选择要添加的成员"
             )
-            if st.button("添加所选成员", key=f"add_button_{group['group_id']}"):
+            if add_c2.button(
+                "添加所选成员",
+                key=f"add_button_{group['group_id']}",
+                width="stretch",
+            ):
                 add_group_members(
                     group["group_id"], [options[label] for label in add_labels]
                 )
                 st.rerun()
-            for member in group["members"]:
-                col_a, col_b = st.columns([5, 1])
-                col_a.caption(member["file_name"])
-                if col_b.button("移除", key=f"remove_{group['group_id']}_{member['id']}"):
-                    remove_group_member(group["group_id"], member["id"])
-                    st.rerun()
+
+            with st.expander(f"管理成员列表（{len(group['members'])} 项）", expanded=False):
+                for member in group["members"]:
+                    col_a, col_b = st.columns([4.8, 1.0], vertical_alignment="center")
+                    col_a.caption(member["file_name"])
+                    if col_b.button(
+                        "移除",
+                        key=f"remove_{group['group_id']}_{member['id']}",
+                        width="stretch",
+                    ):
+                        remove_group_member(group["group_id"], member["id"])
+                        st.rerun()
