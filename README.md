@@ -98,7 +98,7 @@ MediaOrganizer-Pro/
 ├── packaging/                     # Windows 打包脚本、Win32 原生启动壳与 Inno Setup 脚本
 ├── tools/import_week6_demo.py     # 可复现演示数据导入工具
 ├── tests/                         # 自动化单元测试与 Streamlit AppTest 集成测试
-├── HANDOFF.md                     # 阶段交接记录与实机验收清单
+├── docs/                          # 技术文档、阶段交接记录（HANDOFF.md）与客户端截图
 └── AGENTS.md                      # 前端路由与 UI 开发约束规范
 ```
 
