@@ -139,4 +139,5 @@
 - 优先遵循 `.streamlit/config.toml` 与 `ui/components.py` 设计令牌，仅通过 `.st-key-` 局部注入 CSS，禁止大面积覆写全局 DOM。
 - 保留 `app.py` + `pages/` 经典多页路由，仅通过 `showSidebarNavigation = false` + `ui/components.py` 渲染分组 `st.page_link`（防止破坏 `desktop_launcher.py` 与 `AppTest`）。
 - 任何页面 UI 修改完成后，必须通过后台起服务 + `1440×900` 真实浏览器截图自检，再关闭临时进程交付。
-- **里程碑交接约定**：每完成一个阶段性大步（如单页/多页重构完成、功能模块联调通过或测试基线更新），须同步更新本 `HANDOFF.md`。
+- **里程碑交接约定**：每完成一个阶段性大步（如单页/多页重构完成、功能模块联调通过或测试基线更新），须同步更新本 `docs/HANDOFF.md`。
+- **2026-12-04 补充修复**：在 `ui/components.py` 新增统一 `open_media_detail_dialog`（图片高清预览、视频 `st.video` 内嵌播放、时长显示及 Windows「用系统默认播放器打开」兜底），`pages/1_本地媒体扫描.py` 与 `pages/3_媒体浏览与照片组.py` 均已接入，实测真实 HEVC MP4 播放正常、0 控制台错误。

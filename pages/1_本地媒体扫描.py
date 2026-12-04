@@ -25,6 +25,7 @@ from ui.components import (
     SURFACE_PANEL,
     encode_card_thumb_uri,
     inject_key_css,
+    open_media_detail_dialog,
     render_media_thumb_card,
     soft_expander_css,
     soft_secondary_buttons_css,
@@ -305,6 +306,12 @@ else:
                     meta_text=meta_text,
                     is_video=is_video,
                 )
+                if st.button(
+                    "查看详情",
+                    key=f"p1_detail_{item['id']}",
+                    width="stretch",
+                ):
+                    open_media_detail_dialog(item)
 
         with st.expander("查看完整文件清单"):
             st.dataframe(

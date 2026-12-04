@@ -30,6 +30,7 @@ from ui.components import (
     encode_card_thumb_uri,
     format_file_size,
     inject_key_css,
+    open_media_detail_dialog,
     page_header,
     render_media_thumb_card,
     render_workflow_stepper,
@@ -100,19 +101,9 @@ def _render_item_thumb_card(item: dict, *, show_meta: bool = True) -> None:
     )
 
 
-@st.dialog("照片详情", width="medium")
 def _open_item_detail_dialog(item: dict) -> None:
-    """在模态弹窗中展示高清预览与完整元数据，避免撑乱 4 列卡片网格。"""
-    st.markdown(f"**{item['file_name']}**")
-    preview = item["file_path"] if item["file_type"] == "image" else None
-    if preview and Path(preview).is_file():
-        st.image(preview, width="stretch")
-    m1, m2 = st.columns(2)
-    m1.caption(f"拍摄时间：{item['capture_time'] or '未记录'}")
-    m2.caption(f"文件大小：{format_file_size(item['file_size'])}")
-    if item.get("width") and item.get("height"):
-        st.caption(f"分辨率：{item['width']} × {item['height']}")
-    st.code(item["file_path"], language=None)
+    """在模态弹窗中展示图片高清预览或视频播放与完整元数据，避免撑乱 4 列卡片网格。"""
+    open_media_detail_dialog(item)
 
 
 # ==========================

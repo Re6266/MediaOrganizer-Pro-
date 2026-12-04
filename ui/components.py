@@ -11,6 +11,8 @@ from __future__ import annotations
 import base64
 import html
 from io import BytesIO
+import mimetypes
+import os
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -1355,3 +1357,87 @@ def format_file_size(size_bytes: int | float | None) -> str:
             return f"{size:.1f} {unit}" if unit != "B" else f"{int(size)} B"
         size /= 1024.0
     return "0 B"
+
+
+_VIDEO_MIME_MAP = {
+    ".mp4": "video/mp4",
+    ".m4v": "video/mp4",
+    ".mov": "video/mp4",
+    ".webm": "video/webm",
+    ".ogg": "video/ogg",
+    ".ogv": "video/ogg",
+}
+
+
+def _guess_video_mime(file_path: Path) -> str:
+    ext = file_path.suffix.lower()
+    if ext in _VIDEO_MIME_MAP:
+        return _VIDEO_MIME_MAP[ext]
+    guessed, _ = mimetypes.guess_type(str(file_path))
+    return guessed or "video/mp4"
+
+
+def _format_media_duration(seconds) -> str:
+    if seconds is None:
+        return ""
+    try:
+        total = max(0.0, float(seconds))
+    except (TypeError, ValueError):
+        return ""
+    if total <= 0:
+        return ""
+    mins, secs = divmod(int(round(total)), 60)
+    hours, mins = divmod(mins, 60)
+    if hours > 0:
+        return f"{hours}:{mins:02d}:{secs:02d}"
+    return f"{mins:02d}:{secs:02d}"
+
+
+@st.dialog("媒体详情", width="medium")
+def open_media_detail_dialog(item) -> None:
+    """在模态弹窗中展示图片高清预览或视频内嵌播放与完整元数据（兼容 dict 与 sqlite3.Row）。"""
+    data = dict(item)
+    file_name = data.get("file_name") or "未命名媒体"
+    st.markdown(f"**{file_name}**")
+    raw_path = data.get("file_path")
+    file_path = Path(raw_path) if raw_path else None
+    is_video = data.get("file_type") == "video"
+
+    if is_video:
+        if file_path and file_path.is_file():
+            st.video(str(file_path), format=_guess_video_mime(file_path))
+            if file_path.suffix.lower() not in {".mp4", ".m4v", ".webm", ".ogg", ".ogv"}:
+                st.caption(
+                    "提示：该格式或部分编码视频可能受内置浏览器解码器限制，如无法播放可点击下方用系统播放器打开。"
+                )
+            if hasattr(os, "startfile"):
+                if st.button(
+                    "用系统默认播放器打开",
+                    key=f"media_detail_open_ext_{data.get('id', file_name)}",
+                    icon=":material/open_in_new:",
+                    width="content",
+                ):
+                    try:
+                        os.startfile(str(file_path))
+                    except OSError as exc:
+                        st.error(f"无法调用系统播放器：{exc}")
+        else:
+            st.warning("本地视频文件已移动或不存在，无法播放。")
+    else:
+        if file_path and file_path.is_file():
+            st.image(str(file_path), width="stretch")
+        else:
+            st.warning("本地图片文件已移动或不存在，无法预览。")
+
+    m1, m2 = st.columns(2)
+    m1.caption(f"拍摄时间：{data.get('capture_time') or '未记录'}")
+    m2.caption(f"文件大小：{format_file_size(data.get('file_size'))}")
+    meta_extra = []
+    if data.get("width") and data.get("height"):
+        meta_extra.append(f"分辨率：{data['width']} × {data['height']}")
+    dur_txt = _format_media_duration(data.get("duration"))
+    if dur_txt:
+        meta_extra.append(f"时长：{dur_txt}")
+    if meta_extra:
+        st.caption(" · ".join(meta_extra))
+    st.code(raw_path or "", language=None)
