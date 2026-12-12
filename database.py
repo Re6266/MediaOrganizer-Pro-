@@ -100,6 +100,7 @@ def init_database():
                 group_id INTEGER NOT NULL,
                 media_id INTEGER NOT NULL,
                 relation_type TEXT DEFAULT 'similar',
+                disposition TEXT NOT NULL DEFAULT 'unset',
 
                 FOREIGN KEY (group_id)
                     REFERENCES photo_groups(group_id)
@@ -112,6 +113,14 @@ def init_database():
                 UNIQUE(group_id, media_id)
             )
         """)
+
+        # 兼容旧版数据库：为 photo_group_items 补充第 7 周人工处置标记
+        group_item_columns = _get_columns(cursor, "photo_group_items")
+        if "disposition" not in group_item_columns:
+            cursor.execute("""
+                ALTER TABLE photo_group_items
+                ADD COLUMN disposition TEXT NOT NULL DEFAULT 'unset'
+            """)
 
         # 4. AI 合成任务表
         cursor.execute("""
@@ -547,6 +556,55 @@ def add_operation_log(
 
     finally:
         conn.close()
+
+DISPOSITION_KEEP = "keep"
+DISPOSITION_DELETE = "delete"
+DISPOSITION_UNSET = "unset"
+DISPOSITION_VALUES = (DISPOSITION_UNSET, DISPOSITION_KEEP, DISPOSITION_DELETE)
+
+
+def set_group_item_disposition(group_id, media_id, disposition):
+    """标记某照片组成员的人工处置意向（保留/待删），只改标记不碰文件。"""
+    if disposition not in DISPOSITION_VALUES:
+        raise ValueError(f"disposition 必须是 {DISPOSITION_VALUES} 之一")
+
+    conn = get_connection()
+    try:
+        cursor = conn.execute(
+            """
+            UPDATE photo_group_items
+            SET disposition = ?
+            WHERE group_id = ? AND media_id = ?
+            """,
+            (disposition, int(group_id), int(media_id)),
+        )
+        if cursor.rowcount == 0:
+            raise ValueError("该照片不在指定照片组中，无法标记")
+        conn.commit()
+        return cursor.rowcount
+    finally:
+        conn.close()
+
+
+def get_group_dispositions(group_id):
+    """读取一个照片组内全部成员的人工处置标记。"""
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT media.id AS media_id, media.file_name, media.file_path,
+                   media.is_generated, photo_group_items.disposition
+            FROM photo_group_items
+            INNER JOIN media ON media.id = photo_group_items.media_id
+            WHERE photo_group_items.group_id = ?
+            ORDER BY media.id
+            """,
+            (int(group_id),),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
 
 def save_duplicate_hashes():
     """

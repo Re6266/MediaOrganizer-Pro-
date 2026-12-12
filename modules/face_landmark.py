@@ -15,7 +15,14 @@ import numpy as np
 
 
 def _try_cascade(image: np.ndarray) -> tuple[int, int, int, int] | None:
-    """尝试用 OpenCV 级联模型检测人脸；没有模型文件则返回 None。"""
+    """尝试用 OpenCV 级联模型检测人脸；没有模型文件或运行环境不支持则返回 None。
+
+    OpenCV 5.x 移除了 CascadeClassifier 接口，此时直接返回 None，
+    由 detect_face_region 继续走肤色启发式与中心区域降级。
+    """
+    if not hasattr(cv2, "CascadeClassifier"):
+        return None
+
     cascade_paths = []
     data_dir = getattr(cv2.data, "haarcascades", "")
     if data_dir:

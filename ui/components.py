@@ -691,9 +691,6 @@ def _sidebar_system_settings(threshold_val: int) -> None:
 def render_sidebar_nav(active_page: str = "") -> None:
     """渲染标杆级松林花海侧边栏（保留原生 st.page_link 与多页路由）。"""
     threshold_val = st.session_state.get("dedup_threshold", 15)
-    resolved_reclaim = _resolve_sidebar_reclaim_label()
-    reclaim_note = resolved_reclaim or "规划中"
-    has_reclaim = bool(resolved_reclaim)
     logo_url = static_asset_url("app_logo.png")
 
     with st.sidebar:
@@ -728,7 +725,7 @@ def render_sidebar_nav(active_page: str = "") -> None:
 
         _nav_group_title("结果管理")
         _nav_item("pages/5_结果管理与选片.py", "选片导出", ":material/fact_check:", active_page, "select")
-        _sidebar_readonly_item("存储清理", reclaim_note, "storage", accent=has_reclaim)
+        _nav_item("pages/6_安全整理.py", "安全整理", ":material/cleaning_services:", active_page, "storage")
 
         _sidebar_system_settings(threshold_val)
 

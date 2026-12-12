@@ -67,11 +67,12 @@ def calculate_hash_distance(hash1, hash2):
     return (value1 ^ value2).bit_count()
 
 
-def find_similar_images(image_paths, threshold=8):
+def find_similar_images(image_paths, threshold=15):
     """
     查找相似图片
 
-    threshold：汉明距离阈值
+    threshold：汉明距离阈值。第 7 周起默认统一为 15，
+    与界面滑杆、侧栏入口一致；旧的 8 过松，会把不同场景误判为相似。
     """
 
     if not 0 <= threshold <= 63:
@@ -131,7 +132,7 @@ def find_similar_images(image_paths, threshold=8):
     }
 
 
-def find_similar_pairs(image_paths, threshold=8):
+def find_similar_pairs(image_paths, threshold=15):
     """
     兼容原有函数名称
     """
@@ -142,7 +143,7 @@ def find_similar_pairs(image_paths, threshold=8):
     )
 
 
-def scan_similar_images(folder_path, threshold=8):
+def scan_similar_images(folder_path, threshold=15):
     """
     扫描指定文件夹中的相似图片
     """

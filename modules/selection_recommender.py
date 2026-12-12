@@ -41,8 +41,18 @@ FACE_RATIO_OVER = 0.30
 
 
 def _default_detector():
-    """OpenCV 自带的 Haar 正脸检测器；模型缺失时退化为"检测不到"。"""
+    """OpenCV 自带的 Haar 正脸检测器；模型缺失或运行环境不支持时退化为"检测不到"。
+
+    OpenCV 5.x 已移除旧的 CascadeClassifier 接口，此时直接返回空检测，
+    由调用方按"未检测到人脸"处理，而不是抛 AttributeError 中断选片。
+    """
+    if not hasattr(cv2, "CascadeClassifier") or not hasattr(cv2, "data"):
+        return lambda gray: []
+
     cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+    if not cascade_path.exists():
+        return lambda gray: []
+
     cascade = cv2.CascadeClassifier(str(cascade_path))
 
     if cascade.empty():

@@ -29,13 +29,14 @@ FACE_OVAL = [10, 152, 234, 454, 323, 93, 351, 137, 345, 352]
 
 
 def is_available() -> bool:
-    """MediaPipe 与模型文件是否都可用。"""
+    """检查 MediaPipe 与模型文件是否可用。"""
     if not MODEL_PATH.exists():
         return False
+
     try:
         import mediapipe  # noqa: F401
         return True
-    except ImportError:
+    except Exception:
         return False
 
 
