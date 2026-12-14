@@ -1,9 +1,8 @@
-streamlit
-pillow
-opencv-python
-numpy
-# 第5周可选增强：本地人脸关键点（模型权重见 models/face_landmarker.task）
-# 未安装时系统自动降级为肤色启发式，不影响基础功能
-mediapipe>=1.2
-# 第5周对话式合成：用于调用 DeepSeek OpenAI 兼容接口（A+B 混合方案）
-requests
+# 与 Windows 桌面运行时采用相同的核心版本，目标环境为 Python 3.11。
+streamlit==1.68.0
+Pillow==13.0.0
+opencv-python==5.1.0.95
+numpy==2.4.6
+mediapipe==1.2.3
+requests==2.34.2
+pymediainfo==7.0.1

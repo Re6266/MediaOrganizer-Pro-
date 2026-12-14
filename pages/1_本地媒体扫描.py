@@ -1,5 +1,6 @@
 from contextlib import closing
 import importlib
+import json
 from pathlib import Path
 import string
 import sys
@@ -7,7 +8,7 @@ import sys
 import streamlit as st
 from database import get_all_media, get_connection, init_database
 import modules.folder_dialog as folder_dialog
-from modules.scanner import scan_folder
+from modules.scanner import list_scan_runs, scan_folder
 from modules.ui_theme import (
     apply_theme,
     format_file_size,
@@ -241,17 +242,38 @@ with st.container(border=True, key="scan_folder_card"):
                 width="stretch",
             )
 
+    force_rescan = st.checkbox("强制重扫", help="重新读取所有文件。默认跳过大小和修改时间均未变化的文件。")
     if start_scan:
         try:
             with st.spinner("正在扫描文件夹，请稍候……"):
-                result = scan_folder(folder)
+                result = scan_folder(folder, incremental=not force_rescan, record_history=True)
             st.success(f"扫描完成：成功 {result['success']} 个，失败 {result['failed']} 个。")
+            st.caption(
+                f"新增 {result['new']} · 更新 {result['updated']} · "
+                f"未变化跳过 {result['skipped']} · 非媒体忽略 {result['ignored']}"
+            )
             if result["errors"]:
                 with st.expander("查看未能处理的文件"):
                     for error in result["errors"]:
                         st.write(error)
         except (ValueError, OSError) as exc:
             st.error(str(exc))
+
+with st.expander("最近扫描记录"):
+    runs = list_scan_runs()
+    if not runs:
+        st.caption("完成首次扫描后可查看结果。")
+    for run in runs:
+        summary = json.loads(run["summary"]) if run["summary"] else None
+        label = "增量扫描" if run["mode"] == "incremental" else "强制重扫"
+        st.write(f"#{run['id']} · {label} · {run['started_at']} UTC")
+        st.caption(run["folder"] or "所选文件")
+        if summary is None:
+            st.caption("尚无结束记录。若前次进程已退出，可重扫同一目录，已提交的索引会被复用。")
+        else:
+            st.caption(f"成功 {summary['success']} · 跳过 {summary['skipped']} · 失败 {summary['failed']}")
+            for error in summary["errors"]:
+                st.write(error)
 
 init_database()
 items = get_all_media()
@@ -311,7 +333,7 @@ else:
                     key=f"p1_detail_{item['id']}",
                     width="stretch",
                 ):
-                    open_media_detail_dialog(item)
+                    open_media_detail_dialog(dict(item, thumbnail_path=thumbnail))
 
         with st.expander("查看完整文件清单"):
             st.dataframe(
