@@ -7,6 +7,7 @@ from modules.media_library import (
     list_media, remove_group_member,
 )
 from modules.ui_theme import apply_theme, page_header, section_label
+from ui.components import open_media_detail_dialog
 
 apply_theme("媒体浏览与照片组", "🖼️")
 page_header(
@@ -20,7 +21,7 @@ def show_thumbnail(item, caption_prefix=""):
     """统一展示缩略图，缺失时给出提示。"""
     thumbnail = item.get("thumbnail_path")
     if thumbnail and Path(thumbnail).is_file():
-        st.image(thumbnail, use_container_width=True)
+        st.image(thumbnail, width="stretch")
     else:
         st.info("暂无缩略图")
     if caption_prefix:
@@ -42,24 +43,24 @@ section_label("媒体库", f"{len(media)} 项")
 if not media:
     st.info("没有符合条件的媒体。请先在“本地媒体扫描”页面建立索引，或调整筛选条件。")
 else:
-    cards = st.columns(4)
-    for index, item in enumerate(media):
-        with cards[index % 4]:
+    size_col, page_col, layout_col = st.columns(3)
+    page_size = size_col.selectbox("每页数量", [12, 24, 48], key="gallery_page_size")
+    columns = layout_col.selectbox("缩略图大小", [3, 4, 6], index=1,
+                                  format_func={3: "大", 4: "中", 6: "小"}.get)
+    page_count = (len(media) + page_size - 1) // page_size
+    page = page_col.selectbox("页码", range(1, page_count + 1), key="gallery_page_number")
+    offset = (page - 1) * page_size
+    cards = st.columns(columns)
+    for index, item in enumerate(media[offset:offset + page_size]):
+        with cards[index % columns]:
             show_thumbnail(item)
             st.write(f"**{item['file_name']}**")
             st.caption(
                 f"{'图片' if item['file_type'] == 'image' else '视频'} · "
                 f"{item['width'] or '-'} × {item['height'] or '-'}"
             )
-            with st.expander("查看详情"):
-                preview = item["file_path"] if item["file_type"] == "image" else None
-                if preview and Path(preview).is_file():
-                    st.image(preview, use_container_width=True)
-                st.write("拍摄时间：", item["capture_time"] or "未读取")
-                st.write("文件大小：", item["file_size"])
-                st.write("重复哈希：", item.get("file_hash") or "未计算")
-                st.write("相似组标记：", item.get("similarity_group") or "无")
-                st.code(item["file_path"], language=None)
+            if st.button("查看详情", key=f"gallery_detail_{item['id']}"):
+                open_media_detail_dialog(item)
 
 st.divider()
 section_label("检测候选组", "来自第三周算法结果")

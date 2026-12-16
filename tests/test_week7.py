@@ -241,6 +241,17 @@ class OrganizationExecuteTests(Week7TestBase):
             safe_organizer.calculate_sha256(path),
         )
 
+    def test_changed_source_is_rejected_before_move(self):
+        media_id, path, plan = self.build_simple_plan(operation=OP_MOVE)
+        path.write_bytes(b"replaced after preview")
+        report = safe_organizer.execute_plan(plan, confirmed=True)
+        self.assertEqual(report["stats"], {"success": 0, "failed": 1, "skipped": 0})
+        self.assertEqual(path.read_bytes(), b"replaced after preview")
+        self.assertFalse(self.target_dir.exists())
+        with closing(database.get_connection()) as conn:
+            row = conn.execute("SELECT file_path FROM media WHERE id=?", (media_id,)).fetchone()
+        self.assertEqual(row["file_path"], str(path.resolve()))
+
     def test_conflict_skip_never_overwrites(self):
         media_id, path = self.create_image("a.jpg")
         conflict_dir = self.target_dir / "原始媒体"

@@ -107,7 +107,7 @@ def render_members(paths, caption_builder=None):
         with columns[index % len(columns)]:
             thumbnail = thumbnail_map.get(path_to_id.get(path))
             if thumbnail and Path(thumbnail).is_file():
-                st.image(thumbnail, use_container_width=True)
+                st.image(thumbnail, width="stretch")
             else:
                 st.info("暂无缩略图")
             st.caption(Path(path).name)

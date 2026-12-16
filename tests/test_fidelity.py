@@ -7,6 +7,7 @@
 4. 人脸形状比例被改动（近似不同人）→ 判为不能照搬。
 """
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,23 +27,10 @@ from modules.group_composition import (
 from modules.face_landmark import detect_face_region
 from modules.local_blend import load_image
 
-# 测试照片可能被用户整理/换组，这里按候选顺序找第一组完整存在的。
-# 每项：(底图, 表情参考)，要求同时存在，否则整组跳过而不是报错。
-_PHOTO_PAIRS = (
-    (Path("C:/Users/RenXJ/Desktop/AI合成测试照片2"), "1_底图_正脸闭嘴.png", "2_表情参考_同人露齿笑.png"),
-    (Path("C:/Users/RenXJ/Desktop/AI合成测试照片"), "1_底图_自然光平和.jpg", "2_表情参考_大笑.jpg"),
-)
-
-
-def _resolve_photos() -> tuple[Path, Path]:
-    for folder, base_name, ref_name in _PHOTO_PAIRS:
-        base, ref = folder / base_name, folder / ref_name
-        if base.exists() and ref.exists():
-            return base, ref
-    return None, None
-
-
-P1, P2 = _resolve_photos()
+FIXTURE_DIR = Path(os.environ.get("MEDIA_ORGANIZER_FIDELITY_FIXTURES")
+                   or Path(__file__).parent / "fixtures" / "fidelity")
+P1 = FIXTURE_DIR / "base.png"
+P2 = FIXTURE_DIR / "reference.png"
 
 
 def shift_image(img: np.ndarray, dx: int, dy: int = 0, scale: float = 1.0) -> np.ndarray:
@@ -423,8 +411,8 @@ class TestAutoMode(unittest.TestCase):
         回归背景：旧实现"照搬走 1.0，否则跟 expression_strength（默认 0.6）"，
         同一句"用2的嘴"换成不同人的照片就自动淡了四成（牙齿亮度 L* 205→182）。
         """
-        base = Path("C:/Users/RenXJ/Desktop/AI合成测试照片2/1_底图_正脸闭嘴.png")
-        other = Path("C:/Users/RenXJ/Desktop/AI合成测试照片2/4_不同人_露齿笑.png")
+        base = P1
+        other = FIXTURE_DIR / "different-person.png"
         if not (base.exists() and other.exists()):
             self.skipTest("跨人测试照片不存在，跳过")
 

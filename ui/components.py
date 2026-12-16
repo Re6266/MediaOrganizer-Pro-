@@ -683,7 +683,7 @@ def _sidebar_system_settings(threshold_val: int) -> None:
                 f'</div>'
                 f'<div style="font-size:12px;color:{PRIMARY_HOVER};background:{HIGHLIGHT_BG};'
                 f'padding:8px 10px;border-radius:10px;line-height:1.5">'
-                f'<b>隐私承诺</b>：所有分析均在本地完成，原始文件零修改、绝不自动删除或私自上传原图。'
+                f'<b>隐私与文件操作</b>：媒体扫描、查重与评分在本地运行。可选在线 AI 的数据范围见合成页。移动或复制须在安全整理页确认。'
                 f'</div>'
             )
 
@@ -822,7 +822,7 @@ def page_header(
     """兼容原有签名的页面顶部标题，默认渲染全站 Hero 氛围横幅。"""
     del eyebrow
     default_msgs = {
-        "媒体库概览": "欢迎回来！所有分析都在本机完成，原图只读不动，放心探索你的相册吧！💚",
+        "媒体库概览": "从本地扫描开始。查重和选片可直接在本机完成。💚",
         "本地媒体扫描": "选好本地文件夹后，我会帮你极速建立照片与视频索引，绝不改动原文件！💚",
         "重复检测": "我正在帮你识别重复和相似的媒体，让相册更清爽、更有序！💚",
         "媒体浏览与照片组": "可以把相似照片一键转成照片组，方便后续 AI 合成与智能选片哦！💚",
@@ -1402,6 +1402,9 @@ def open_media_detail_dialog(item) -> None:
 
     if is_video:
         if file_path and file_path.is_file():
+            thumbnail = data.get("thumbnail_path")
+            if thumbnail and Path(thumbnail).is_file():
+                st.image(str(thumbnail), caption="视频首帧", width=256)
             st.video(str(file_path), format=_guess_video_mime(file_path))
             if file_path.suffix.lower() not in {".mp4", ".m4v", ".webm", ".ogg", ".ogv"}:
                 st.caption(

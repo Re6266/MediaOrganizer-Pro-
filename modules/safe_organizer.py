@@ -325,6 +325,13 @@ def execute_plan(plan: dict, *, confirmed: bool = False) -> dict:
 
         # 4) 执行文件操作
         try:
+            expected_hash = item.get("source_hash")
+            current_hash = calculate_sha256(source)
+            if not expected_hash or not current_hash:
+                raise RuntimeError("无法核对源文件，请重新生成预览")
+            if current_hash != expected_hash:
+                raise RuntimeError("源文件在预览后已变化，请重新生成预览")
+
             target.parent.mkdir(parents=True, exist_ok=True)
             if operation == OP_MOVE:
                 shutil.move(str(source), str(target))
@@ -335,10 +342,7 @@ def execute_plan(plan: dict, *, confirmed: bool = False) -> dict:
             if not target.is_file():
                 raise RuntimeError("执行后目标文件不存在")
             target_hash = calculate_sha256(target)
-            expected_hash = item.get("source_hash")
-            if not expected_hash and operation == OP_COPY:
-                expected_hash = calculate_sha256(source)
-            if expected_hash and target_hash != expected_hash:
+            if target_hash != expected_hash:
                 raise RuntimeError("执行后校验失败：目标文件与源文件哈希不一致")
 
             if operation == OP_MOVE:

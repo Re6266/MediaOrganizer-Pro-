@@ -162,7 +162,7 @@ with tab_preview:
                     "大小": format_file_size(item["source_size"]),
                 }
             )
-        st.dataframe(table_rows, use_container_width=True, hide_index=True)
+        st.dataframe(table_rows, width="stretch", hide_index=True)
 
         st.download_button(
             "下载整理清单（CSV）",
@@ -227,7 +227,7 @@ with tab_execute:
                         "最终路径": item.get("final_path") or "-",
                     }
                 )
-            st.dataframe(result_rows, use_container_width=True, hide_index=True)
+            st.dataframe(result_rows, width="stretch", hide_index=True)
             st.caption("详细的逐项操作记录可在「③ 人工标记与日志」中查看。")
 
 
@@ -312,4 +312,4 @@ with tab_mark:
                         "说明": log["description"] or "",
                     }
                 )
-            st.dataframe(log_rows, use_container_width=True, hide_index=True)
+            st.dataframe(log_rows, width="stretch", hide_index=True)

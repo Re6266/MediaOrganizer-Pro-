@@ -3,7 +3,6 @@ from pathlib import Path
 import json
 import shutil
 import subprocess
-import sys
 import cv2
 from PIL import Image
 
@@ -13,11 +12,7 @@ def extract_video_dates(path):
     executable = shutil.which("ffprobe")
     if not executable:
         try:
-            try:
-                from pymediainfo import MediaInfo
-            except ImportError:
-                sys.path.insert(0, str(Path(__file__).resolve().parent.parent / '.local_dependencies'))
-                from pymediainfo import MediaInfo
+            from pymediainfo import MediaInfo
             media = MediaInfo.parse(str(path))
             tracks = [t for t in media.tracks if t.track_type in ('General', 'Video')]
             if not tracks:
