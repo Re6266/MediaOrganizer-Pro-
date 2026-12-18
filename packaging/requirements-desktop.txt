@@ -8,3 +8,4 @@ mediapipe==1.2.3
 requests==2.34.2
 pymediainfo==7.0.1
 pywebview==6.1
+Send2Trash>=1.8.3
