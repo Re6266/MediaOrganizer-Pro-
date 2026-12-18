@@ -72,18 +72,18 @@ class TestFidelityMode(unittest.TestCase):
         score = _alignment_score(b, r)
         self.assertGreaterEqual(score, FIDELITY_MIN_ALIGNMENT, f"对齐度 {score} 应足以照搬")
 
-    def test_alignment_score_low_for_shifted_face(self):
-        """水平翻转（镜像）后不应判为同一张脸。
-
-        注意：决策依据已从 _alignment_score（构图 IoU）换成 _identity_score
-        （归一化后的结构残差），这里校验真正参与决策的那个指标。
-        """
+    def test_identity_score_rejects_incompatible_geometry(self):
+        """刚性关键点的局部比例改变时应拒绝照搬；镜像同一人不能作为不同人样例。"""
         if not P2.exists():
             self.skipTest("测试照片不存在，跳过")
-        ref = load_image(str(P2))
         base_lm = detect_face_region(load_image(str(P1))).get("landmarks")
-        flipped = detect_face_region(cv2.flip(ref, 1)).get("landmarks")
-        score = _identity_score(base_lm, flipped)
+        self.assertIsNotNone(base_lm)
+        changed = dict(base_lm)
+        points = np.asarray(base_lm["points"], dtype=np.float64).copy()
+        face_width = base_lm["face"][2] - base_lm["face"][0]
+        points[[168, 6, 197, 195, 5, 4, 1, 2], 0] += face_width * 0.2
+        changed["points"] = points.tolist()
+        score = _identity_score(base_lm, changed)
         self.assertLess(score, FIDELITY_MIN_ALIGNMENT, f"同脸置信度 {score} 不该照搬")
 
     def test_identity_score_survives_shift_and_zoom(self):

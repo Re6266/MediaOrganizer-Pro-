@@ -268,7 +268,9 @@ def replace_background(
         info["error"] = "分割模型不可用"
         return base, info
 
-    person = masks["person"]
+    # 清除高置信背景中残留的微量人像权重，避免纯色背景混入原底色。
+    # 中间区域仍保留软过渡，头发边缘不会被硬切。
+    person = np.clip((masks["person"] - 0.08) / 0.84, 0.0, 1.0)
     bg_alpha = (1.0 - person)[..., None]
 
     if mode == "blur":
