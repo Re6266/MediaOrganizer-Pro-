@@ -216,6 +216,7 @@ $runtimeAssets = @(
     "kpi_scan.png",
     "kpi_space.png",
     "mascot.png",
+    "mascot_peek.png",
     "sidebar_scenery.png"
 )
 foreach ($asset in $runtimeAssets) {
