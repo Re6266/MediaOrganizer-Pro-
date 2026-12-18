@@ -2,7 +2,7 @@
 ; 从与免安装 ZIP 完全相同的 staging 目录构建，确保双产物内容一致。
 
 #ifndef AppVersion
-  #define AppVersion "0.6.0-beta.1"
+  #define AppVersion "1.0.0"
 #endif
 
 #ifndef StagingDir

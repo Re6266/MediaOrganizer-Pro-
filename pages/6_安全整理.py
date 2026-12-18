@@ -142,7 +142,7 @@ with tab_preview:
         c5.metric("待人工确认", summary["review_only"])
 
         st.caption(
-            f"目标根目录：{plan['target_root']}　|　整理方式：{'移动' if plan['operation'] == OP_MOVE else '复制'}"
+            f"目标根目录：`{plan['target_root']}`　|　整理方式：{'移动' if plan['operation'] == OP_MOVE else '复制'}"
         )
 
         table_rows = []

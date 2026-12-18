@@ -4,7 +4,7 @@ from pathlib import Path
 
 # 应用名称与版本
 APP_NAME = "MediaOrganizer-Pro"
-APP_VERSION = "0.6.0-beta.1"
+APP_VERSION = "1.0.0"
 
 # 项目根目录
 BASE_DIR = Path(__file__).resolve().parent

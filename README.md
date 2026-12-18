@@ -53,7 +53,7 @@ pip install -r requirements.txt -r requirements-week2.txt
 ### 2.3 Windows x64 桌面发行版一键打包
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\packaging\build_windows.ps1 -Version 0.6.0-beta.1
+powershell -ExecutionPolicy Bypass -File .\packaging\build_windows.ps1 -Version 1.0.0
 ```
 
 - 复用 `build_cache/python-3.11.9-runtime/` 独立嵌入式 Python 运行时，自动做发布目录净度检查（确保不包含 `.env`、`data/`、`*.db`、`.venv/`），在 `dist/` 生成免安装 ZIP、Inno Setup 安装包 `Setup.exe` 与 `SHA256SUMS.txt`。

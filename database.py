@@ -354,6 +354,72 @@ def delete_media_by_path(file_path):
         conn.close()
 
 
+def delete_media_by_id(media_id):
+    """根据 ID 移出单条媒体索引记录（不改动磁盘原文件，兼容所有关联外键）"""
+    conn = get_connection()
+
+    try:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM composition_sources WHERE media_id = ?", (media_id,))
+        cursor.execute("DELETE FROM media WHERE id = ?", (media_id,))
+        deleted = cursor.rowcount
+        conn.commit()
+        return deleted
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def clear_media_index():
+    """清空媒体索引及派生分析记录（不改动磁盘原文件）"""
+    conn = get_connection()
+
+    try:
+        cursor = conn.cursor()
+        existing = {
+            row[0]
+            for row in cursor.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        cleared = (
+            cursor.execute("SELECT COUNT(*) FROM media").fetchone()[0]
+            if "media" in existing
+            else 0
+        )
+        for table in (
+            "composition_sources",
+            "ai_compositions",
+            "photo_group_items",
+            "photo_groups",
+            "duplicate_group_items",
+            "duplicate_groups",
+            "similarity_group_items",
+            "similarity_groups",
+            "similarity_pairs",
+            "photo_quality_details",
+            "media_thumbnails",
+            "video_date_metadata",
+            "media_scan_state",
+            "scan_logs",
+        ):
+            if table in existing:
+                cursor.execute(f"DELETE FROM {table}")
+        if "user_preferences" in existing:
+            cursor.execute("DELETE FROM user_preferences WHERE media_id IS NOT NULL")
+        if "media" in existing:
+            cursor.execute("DELETE FROM media")
+        conn.commit()
+        return cleared
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def create_photo_group(group_name, group_type="burst"):
     """创建照片组"""
     conn = get_connection()

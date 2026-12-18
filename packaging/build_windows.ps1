@@ -9,7 +9,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "0.6.0-beta.1",
+    [string]$Version = "1.0.0",
     [string]$PythonVersion = "3.11.9",
     [switch]$SkipInstaller,
     [switch]$RebuildRuntime
