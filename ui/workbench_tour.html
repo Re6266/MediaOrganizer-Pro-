@@ -1,0 +1,303 @@
+<style>
+  .st-key-home_onboarding #mo-tour-replay,
+  .st-key-home_onboarding #mo-tour-card button {
+    font: inherit;
+    cursor: pointer;
+    border-radius: 999px;
+    border: 1px solid rgba(162, 202, 192, 0.72);
+    padding: 6px 14px;
+    background: rgba(255, 255, 255, 0.92);
+    color: #0F291E;
+    transition: background 0.16s ease, box-shadow 0.16s ease;
+  }
+  .st-key-home_onboarding #mo-tour-replay {
+    position: fixed;
+    inset: auto 18px 18px auto;
+    z-index: 30;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 4px 16px rgba(15, 62, 58, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  }
+  .st-key-home_onboarding #mo-tour-replay:hover {
+    background: #F0FAF4;
+    border-color: rgba(21, 143, 73, 0.45);
+  }
+  .st-key-home_onboarding #mo-tour-card {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    box-sizing: border-box;
+    width: min(350px, calc(100vw - 28px));
+    max-height: calc(100dvh - 28px);
+    overflow: visible;
+    color: #0F291E;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1.5px solid rgba(21, 143, 73, 0.24);
+    border-radius: 20px;
+    padding: 16px 18px 14px;
+    box-shadow: 0 14px 36px rgba(15, 62, 58, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  }
+  .st-key-home_onboarding #mo-tour-card:popover-open {
+    animation: mo-tour-appear 130ms ease-out;
+  }
+  .st-key-home_onboarding #mo-tour-outline {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    pointer-events: none;
+    background: transparent;
+    border: 2px solid #158F49;
+    border-radius: 18px;
+    box-shadow: 0 0 0 200vmax rgba(15, 41, 30, 0.22);
+    visibility: hidden;
+  }
+  .st-key-home_onboarding .mo-tour-avatar {
+    position: absolute;
+    right: 12px;
+    bottom: calc(100% - 6px);
+    width: 120px;
+    height: 80px;
+    pointer-events: none;
+    background: url("/app/static/assets/mascot_peek.png") center / contain no-repeat;
+  }
+  .st-key-home_onboarding #mo-tour-title {
+    margin: 3px 0 0;
+    padding: 0;
+    font-size: 16px;
+    line-height: 1.3;
+  }
+  .st-key-home_onboarding #mo-tour-card.mo-tour-compact .mo-tour-avatar {
+    top: 8px;
+    bottom: auto;
+    width: 60px;
+    height: 40px;
+  }
+  .st-key-home_onboarding #mo-tour-card.mo-tour-compact #mo-tour-title {
+    padding-right: 68px;
+  }
+  .st-key-home_onboarding #mo-tour-description p {
+    margin: 8px 0 0;
+    color: #516257;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .st-key-home_onboarding .mo-tour-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+  .st-key-home_onboarding #mo-tour-card .mo-tour-actions button {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .st-key-home_onboarding #mo-tour-card #mo-tour-done {
+    color: #FFFFFF;
+    background: linear-gradient(105deg, #21AD5C 0%, #158C48 54%, #0E7038 100%);
+    border-color: #158F49;
+    box-shadow: 0 4px 12px rgba(21, 143, 73, 0.28);
+    font-weight: 600;
+  }
+  .st-key-home_onboarding #mo-tour-replay:focus-visible,
+  .st-key-home_onboarding #mo-tour-card button:focus-visible {
+    outline: 2px solid #158F49;
+    outline-offset: 2px;
+  }
+  @keyframes mo-tour-appear { from { opacity: 0; } to { opacity: 1; } }
+  @media (max-height: 300px) {
+    .st-key-home_onboarding #mo-tour-card { overflow: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .st-key-home_onboarding #mo-tour-card:popover-open { animation: none; }
+  }
+</style>
+
+<div id="mo-tour">
+  <button type="button" id="mo-tour-replay" aria-haspopup="dialog">新手引导</button>
+  <div id="mo-tour-outline" popover="manual" aria-hidden="true"></div>
+  <section id="mo-tour-card" popover="manual" role="dialog"
+      aria-labelledby="mo-tour-title" aria-describedby="mo-tour-description">
+    <span class="mo-tour-avatar" aria-hidden="true"></span>
+    <h2 id="mo-tour-title">摄影师，你好！</h2>
+    <div id="mo-tour-description">
+      <p>欢迎来到 MediaOrganizer-Pro。在这里，你可以扫描本地照片和视频、查找重复照片、为照片分组，也可以用 AI 合成照片，挑出满意的作品再导出。</p>
+      <p id="mo-tour-nav-hint" hidden>想先试试 AI 合成，或直接去选片导出？从左侧导航点进你想体验的功能就好。</p>
+    </div>
+    <div class="mo-tour-actions">
+      <button type="button" id="mo-tour-done">知道了</button>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const root = document.getElementById("mo-tour");
+  if (!root || root.dataset.initialized) return;
+  root.dataset.initialized = "true";
+  const find = name => root.querySelector("#mo-tour-" + name);
+  const replay = find("replay");
+  const card = find("card");
+  const outline = find("outline");
+  const done = find("done");
+  const title = find("title");
+  const intro = find("description").querySelector("p");
+  const navHint = find("nav-hint");
+  const avatar = card.querySelector(".mo-tour-avatar");
+  const seenKey = "mo_workbench_tour_v4";
+  const gap = 14;
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  let open = false;
+  let showNavigation = false;
+  let frame = 0;
+
+  function visibleBox(element) {
+    const box = element?.getBoundingClientRect();
+    if (!box || box.width <= 0 || box.height <= 0) return null;
+    const left = Math.max(0, box.left);
+    const top = Math.max(0, box.top);
+    const right = Math.min(innerWidth, box.right);
+    const bottom = Math.min(innerHeight, box.bottom);
+    if (right - left <= 12 || bottom - top <= 12) return null;
+    return new DOMRect(left, top, right - left, bottom - top);
+  }
+
+  function targetBox() {
+    if (!showNavigation) return visibleBox(document.querySelector(".st-key-home_workflow_card"));
+    const first = visibleBox(document.querySelector(".st-key-mo_nav_scan"));
+    const last = visibleBox(document.querySelector(".st-key-mo_nav_storage"));
+    if (!first || !last) return null;
+    return new DOMRect(first.left, first.top, first.width, last.bottom - first.top);
+  }
+
+  function place() {
+    if (!open || !root.isConnected) return;
+    card.classList.remove("mo-tour-compact");
+    const box = targetBox();
+    const width = card.offsetWidth;
+    const height = card.offsetHeight;
+    const maxX = innerWidth - width - gap;
+    const maxY = innerHeight - height - gap;
+    if (!box) {
+      outline.style.visibility = "hidden";
+      card.style.left = Math.max(gap, maxX) + "px";
+      positionCard(maxY);
+      return;
+    }
+
+    const left = Math.max(1, box.left - 3);
+    outline.style.left = left + "px";
+    outline.style.top = Math.max(1, box.top - 3) + "px";
+    outline.style.width = (Math.min(box.right + 3, innerWidth - 1) - left) + "px";
+    outline.style.height = (box.height + 6) + "px";
+    outline.style.visibility = "visible";
+    const below = box.bottom + gap + Math.max(0, avatar.offsetHeight - 6);
+    const x = Math.max(gap, Math.min(showNavigation ? box.right + gap : box.right - width, maxX));
+    const y = showNavigation ? box.top + (box.height - height) / 2
+      : below <= maxY ? below : box.top - height - gap;
+    card.style.left = x + "px";
+    positionCard(Math.min(y, maxY));
+  }
+
+  function positionCard(y) {
+    const peekSpace = avatar.offsetHeight - 6;
+    card.classList.toggle("mo-tour-compact", y < peekSpace + gap || innerHeight <= 300);
+    const maxY = innerHeight - card.offsetHeight - gap;
+    card.style.top = Math.max(gap, Math.min(y, maxY)) + "px";
+  }
+
+  function queuePlacement() {
+    if (!open || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      place();
+    });
+  }
+
+  function start() {
+    if (open) return;
+    open = true;
+    document.cookie = seenKey + "=1; path=/; max-age=31536000; samesite=lax";
+    replay.hidden = true;
+    outline.showPopover();
+    card.showPopover();
+    showNavigation = false;
+    renderStep();
+    const target = document.querySelector(".st-key-home_workflow_card");
+    if (target) {
+      const rect = target.getBoundingClientRect();
+      if (rect.top < 0 || rect.bottom > innerHeight) {
+        target.scrollIntoView({ block: "center" });
+      }
+    }
+    place();
+    requestAnimationFrame(place);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      avatar.getAnimations().forEach(animation => animation.cancel());
+      avatar.animate(
+        [{ clipPath: "inset(100% 0 0)", transform: "translateY(10px)" },
+         { clipPath: "inset(0)", transform: "translateY(0)" }],
+        { duration: 220, easing: "ease-out" }
+      );
+    }
+    done.focus({ preventScroll: true });
+  }
+
+  function renderStep() {
+    title.textContent = showNavigation ? "从左侧直接进入功能" : "摄影师，你好！";
+    intro.hidden = showNavigation;
+    navHint.hidden = !showNavigation;
+    done.textContent = showNavigation ? "知道了" : "下一步";
+    place();
+  }
+
+  function close() {
+    if (!open) return;
+    open = false;
+    card.hidePopover();
+    if (outline.matches(":popover-open")) outline.hidePopover();
+    replay.hidden = false;
+    replay.focus({ preventScroll: true });
+  }
+
+  replay.addEventListener("click", start, options);
+  document.querySelectorAll('[data-mo-tour-start]').forEach(button => button.addEventListener("click", start, options));
+  done.addEventListener("click", () => {
+    if (showNavigation) {
+      close();
+      return;
+    }
+    showNavigation = true;
+    if (!targetBox()) {
+      document.querySelector('[data-testid="stExpandSidebar"] button, button[data-testid="stExpandSidebar"]')?.click();
+      setTimeout(queuePlacement, 280);
+    }
+    renderStep();
+    requestAnimationFrame(place);
+  }, options);
+  window.addEventListener("resize", queuePlacement, options);
+  window.addEventListener("scroll", queuePlacement, { ...options, capture: true });
+  document.addEventListener("keydown", event => {
+    if (open && event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+  }, options);
+  const watch = new MutationObserver(() => {
+    if (root.isConnected) {
+      queuePlacement();
+    } else {
+      listeners.abort();
+      watch.disconnect();
+    }
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
+
+  if (!document.cookie.split("; ").some(cookie => cookie.startsWith(seenKey + "="))) {
+    requestAnimationFrame(() => { if (root.isConnected) start(); });
+  }
+})();
+</script>

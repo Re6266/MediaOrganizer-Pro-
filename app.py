@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import closing
 import html
+from pathlib import Path
 
 import streamlit as st
 
@@ -294,3 +295,9 @@ with right_col:
             f'{threshold_badge}'
             f'</div>'
         )
+
+with st.container(key="home_onboarding"):
+    st.html(
+        Path(__file__).with_name("ui") / "workbench_tour.html",
+        unsafe_allow_javascript=True,
+    )

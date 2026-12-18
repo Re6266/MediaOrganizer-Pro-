@@ -6,9 +6,8 @@
 - 本模块：把「头发/衣服」区域挖掉，交给本地 SD1.5 + ControlNet-inpaint 重新画出来，
   再按 mask 贴回原图。能做到改形状/材质/款式，但属于**生成**，细节不再等于原照片。
 
-为什么要独立环境：项目 `.venv` 里是 mediapipe + numpy 2.x + Python 3.12，
-torch 会把依赖树顶翻。所以生成式跑在 `D:\\ai-genenv`，这里只做子进程调度，
-项目环境一个包都不用改。
+生成式使用独立的 Python 环境，避免与图像分析环境产生依赖冲突。
+交付包优先读取相邻 redraw 目录；开发环境可通过 GEN_PYTHON / GEN_MODELS 指定。
 """
 from __future__ import annotations
 
@@ -23,8 +22,22 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-GEN_PYTHON = Path(r"D:\ai-genenv\Scripts\python.exe")
-MODELS = Path(r"D:\ai-models")
+from config import BASE_DIR, DATA_DIR
+
+_runtime_root = DATA_DIR / "redraw"
+if not _runtime_root.exists():
+    _runtime_root = BASE_DIR / "data" / "redraw"
+_bundle = BASE_DIR.parent / "redraw"
+_runtime_python = _bundle / "runtime" / "python.exe"
+if not _runtime_python.is_file():
+    _runtime_python = _runtime_root / "runtime" / "Scripts" / "python.exe"
+_runtime_models = _bundle / "models" if (_bundle / "models").is_dir() else _runtime_root / "models"
+GEN_PYTHON = Path(os.environ.get("GEN_PYTHON") or (
+    _runtime_python
+))
+MODELS = Path(os.environ.get("GEN_MODELS") or (
+    _runtime_models
+))
 WORKER = Path(__file__).with_name("gen_worker.py")
 STAMP = MODELS / ".env_ok"
 
@@ -112,10 +125,21 @@ def _models_present() -> tuple[bool, str]:
     worker = WORKER
     if not worker.exists():
         return False, "缺少 gen_worker.py"
-    cn = MODELS / "controlnet" / "config.json"
     inpaint = MODELS / "inpaint" / "model_index.json"
     if not inpaint.exists():
         return False, f"缺少 inpaint 底模：{MODELS / 'inpaint'}"
+    if not (inpaint.parent / "feature_extractor" / "preprocessor_config.json").is_file():
+        return False, "缺少重绘模型的预处理配置"
+    for component, stem, legacy in (
+        ("unet", "diffusion_pytorch_model", "diffusion_pytorch_model"),
+        ("vae", "diffusion_pytorch_model", "diffusion_pytorch_model"),
+        ("text_encoder", "model", "pytorch_model"),
+    ):
+        folder = MODELS / "inpaint" / component
+        if not any((folder / filename).is_file() for filename in (
+            f"{stem}.fp16.safetensors", f"{stem}.safetensors", f"{legacy}.bin",
+        )):
+            return False, f"缺少重绘模型权重（{component}）"
     return True, "ok"
 
 
@@ -126,7 +150,7 @@ def is_available(refresh: bool = False) -> tuple[bool, str]:
     （约 2 秒），Streamlit 每次交互都 rerun，不能每次都探。
     """
     global _READY_CACHE
-    if _READY_CACHE is not None and not refresh:
+    if _READY_CACHE is not None and _READY_CACHE[0] and not refresh:
         return _READY_CACHE
     ok, msg = _models_present()
     if ok and not refresh and STAMP.exists():
@@ -139,16 +163,15 @@ def is_available(refresh: bool = False) -> tuple[bool, str]:
     if ok:
         try:
             out = subprocess.run(
-                [str(GEN_PYTHON), "-c", "import torch;print('cuda' if torch.cuda.is_available() else 'cpu')"],
+                [str(GEN_PYTHON), "-c", "from diffusers import StableDiffusionInpaintPipeline; import torch"],
                 capture_output=True, text=True, timeout=120,
             )
-            device = (out.stdout or "").strip().splitlines()[-1] if out.stdout.strip() else "?"
-            if device != "cuda":
-                ok, msg = False, "torch 已装但 CUDA 不可用，CPU 跑不动 SD1.5"
+            if out.returncode:
+                ok, msg = False, "重绘运行依赖未就绪"
             else:
                 msg = "ok"
                 try:
-                    STAMP.write_text(device, encoding="utf-8")
+                    STAMP.write_text("ok", encoding="utf-8")
                 except OSError:
                     pass
         except Exception as exc:
@@ -347,7 +370,7 @@ def redraw_variants(
     seed: int = 1234,
     variants: int = 4,
     size: int = 768,
-    timeout: int = 600,
+    timeout: int = 7200,
 ) -> tuple[list[np.ndarray], dict]:
     """一次加载模型生成多张候选，返回 (图片列表, 信息字典)。
 
@@ -413,6 +436,7 @@ def redraw_variants(
         proc = subprocess.run(
             [str(GEN_PYTHON), str(WORKER), "--job", str(job_path)],
             capture_output=True, text=True, timeout=timeout,
+            env={**os.environ, "GEN_MODELS": str(MODELS)},
         )
         conf = None
         for line in (proc.stdout or "").splitlines():
@@ -420,7 +444,7 @@ def redraw_variants(
                 conf = json.loads(line[len("@@RESULT@@"):])
         if conf is None:
             tail = (proc.stderr or "").strip().splitlines()[-4:]
-            raise RuntimeError("生成进程没有返回结果：" + " | ".join(tail))
+            raise RuntimeError(f"生成进程异常退出（{proc.returncode}）：" + " | ".join(tail))
         if not conf.get("ok"):
             raise RuntimeError(conf.get("error", "未知错误"))
 
@@ -460,7 +484,8 @@ def redraw(
     strength: float = 1.0,
     seed: int = 1234,
     size: int = 768,
-    timeout: int = 600,
+    timeout: int = 1800,
+    prompt_override: str | None = None,
 ) -> tuple[np.ndarray, dict]:
     """对 base 的 mask 区域做生成式重绘。返回 (新图, 信息字典)。"""
     ok, msg = is_available()
@@ -468,6 +493,7 @@ def redraw(
         raise RuntimeError(f"生成式链路未就绪：{msg}")
 
     prompt, note = describe_to_prompt(description, region)
+    prompt = prompt_override or prompt
     if not prompt:
         prompt = default_prompt(region)
         note = note or "未指定描述，使用默认描述"
@@ -531,6 +557,7 @@ def redraw(
         proc = subprocess.run(
             [str(GEN_PYTHON), str(WORKER), "--job", str(job_path)],
             capture_output=True, text=True, timeout=timeout,
+            env={**os.environ, "GEN_MODELS": str(MODELS)},
         )
         conf = None
         for line in (proc.stdout or "").splitlines():
@@ -538,7 +565,7 @@ def redraw(
                 conf = json.loads(line[len("@@RESULT@@"):])
         if conf is None:
             tail = (proc.stderr or "").strip().splitlines()[-4:]
-            raise RuntimeError("生成进程没有返回结果：" + " | ".join(tail))
+            raise RuntimeError(f"生成进程异常退出（{proc.returncode}）：" + " | ".join(tail))
         if not conf.get("ok"):
             raise RuntimeError(conf.get("error", "未知错误"))
 

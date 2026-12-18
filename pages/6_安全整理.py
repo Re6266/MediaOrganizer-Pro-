@@ -30,6 +30,7 @@ from ui.components import (
     format_file_size,
     inject_key_css,
     render_hero_banner,
+    render_workflow_stepper,
     section_label,
 )
 
@@ -44,6 +45,7 @@ render_hero_banner(
     mascot_message="整理前我会先把每一项的源路径和目标路径列给你看，确认无误后再动手，原图安全有保障！💚",
     show_scan_graphic=False,
 )
+render_workflow_stepper(6)
 
 # 玻璃卡片局部样式（仅作用于本页容器，不覆写全局 DOM）
 inject_key_css(
@@ -72,8 +74,8 @@ _SCOPE_LABELS = {
     "仅保留标记": "keep",
 }
 _OPERATION_LABELS = {
-    "移动归档（源文件移入归档目录）": OP_MOVE,
     "复制副本（源文件保留，仅复制一份）": OP_COPY,
+    "移动归档（源文件移入归档目录）": OP_MOVE,
 }
 _CONFLICT_LABELS = {
     "跳过冲突项（推荐，绝不覆盖）": ON_CONFLICT_SKIP,
@@ -97,6 +99,7 @@ with tab_preview:
         operation_label = st.radio(
             "整理方式", list(_OPERATION_LABELS.keys()), horizontal=True
         )
+        st.caption("复制副本会保留原文件并在目标目录生成副本；移动归档会将原文件移入归档目录。")
         conflict_label = st.radio(
             "目标路径冲突时", list(_CONFLICT_LABELS.keys()), horizontal=True
         )

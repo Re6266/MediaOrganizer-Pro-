@@ -85,6 +85,7 @@ WORKFLOW_STEPS: list[tuple[int, str]] = [
     (3, "照片分组"),
     (4, "AI 合成"),
     (5, "选片导出"),
+    (6, "安全整理"),
 ]
 
 _KPI_ASSET_BY_ICON: dict[str, str] = {

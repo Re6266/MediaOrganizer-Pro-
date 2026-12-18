@@ -2000,7 +2000,8 @@ if active_group_id is not None and len(active_items) >= 2:
 
                         with st.expander("高级参数", expanded=False):
                             a1, a2, a3 = st.columns(3, gap="small")
-                            gen_steps = a1.slider("采样步数", 15, 40, 28, 1)
+                            gen_steps = a1.slider("采样步数", 15, 40, 15, 1)
+                            a1.caption("步数越多，计算时间越长。")
                             gen_guidance = a2.slider("文字引导强度", 3.0, 10.0, 6.5, 0.5)
                             gen_ip = a3.slider("参考图影响", 0.0, 1.0, 0.6, 0.05)
                             a4, a5, a6 = st.columns(3, gap="small")
@@ -2070,7 +2071,7 @@ if active_group_id is not None and len(active_items) >= 2:
                                                 f"{vision_prompt}, {gen_desc.strip()[:80]}"
                                             )
 
-                                    with st.spinner("本地生成中……"):
+                                    with st.spinner("正在生成重绘结果；CPU 运行可能需要数分钟，请保持页面打开。", show_time=True):
                                         if use_batch:
                                             images, extra = gen_redraw_variants(
                                                 target_img,

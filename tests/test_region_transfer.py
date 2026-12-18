@@ -7,6 +7,7 @@
 4. 色调滤镜行为符合预期（黑白三通道相等、暖调偏黄）。
 """
 
+import os
 import unittest
 from pathlib import Path
 
@@ -25,23 +26,10 @@ from modules.region_transfer import (
     transfer_region_color,
 )
 
-_PHOTO_CANDIDATES = (
-    (Path("C:/Users/RenXJ/Desktop/AI合成测试照片2"),
-     "1_底图_正脸闭嘴.png", "3_光线参考_暖光.png", "4_不同人_露齿笑.png"),
-    (Path("C:/Users/RenXJ/Desktop/AI合成测试照片"),
-     "1_底图_自然光平和.jpg", "3_光线参考_暖光.jpg", "2_表情参考_大笑.jpg"),
-)
-
-
-def _resolve():
-    for folder, base_name, ref_name, other_name in _PHOTO_CANDIDATES:
-        base, ref, other = folder / base_name, folder / ref_name, folder / other_name
-        if base.exists() and ref.exists() and other.exists():
-            return base, ref, other
-    return None, None, None
-
-
-P_BASE, P_REF, P_OTHER = _resolve()
+FIXTURE_DIR = Path(os.environ.get("MEDIA_ORGANIZER_REGION_FIXTURES") or Path(__file__).parent / "fixtures" / "region_transfer")
+P_BASE, P_REF, P_OTHER = (FIXTURE_DIR / name for name in ("base.png", "hair-reference.png", "clothes-reference.png"))
+if not all(path.is_file() for path in (P_BASE, P_REF, P_OTHER)):
+    P_BASE = P_REF = P_OTHER = None
 _CACHE: dict = {}
 
 
