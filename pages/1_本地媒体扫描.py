@@ -26,6 +26,7 @@ from ui.components import (
     SURFACE_PANEL,
     encode_card_thumb_uri,
     inject_key_css,
+    panel_card_css,
     open_media_detail_dialog,
     render_media_thumb_card,
     soft_expander_css,
@@ -41,7 +42,7 @@ apply_theme("本地媒体扫描", "📂", active_page="scan")
 page_header(
     "",
     "本地媒体扫描",
-    "选择本机文件夹，自动扫描其中的图片和视频并建立索引。原始文件不会被移动或修改。",
+    "选择本机文件夹，把里面的照片和视频添加到媒体库。原文件保留在原位置。",
 )
 workflow_stepper(1)
 
@@ -94,19 +95,8 @@ if "web_browse_open" not in st.session_state:
     st.session_state["web_browse_open"] = False
 
 inject_key_css(
-    f"""
-    .st-key-scan_folder_card,
-    .st-key-scan_recent_card {{
-        background: {CARD_BG};
-        backdrop-filter: {GLASS_BLUR};
-        -webkit-backdrop-filter: {GLASS_BLUR};
-        border-top: 1.5px solid rgba(255, 255, 255, 1) !important;
-        border-left: 1.5px solid rgba(255, 255, 255, 0.92) !important;
-        border-right: 1px solid {CARD_BORDER} !important;
-        border-bottom: 1px solid rgba(162, 202, 192, 0.52) !important;
-        border-radius: {RADIUS_CARD} !important;
-        box-shadow: {SHADOW_CARD};
-    }}
+    panel_card_css(["scan_folder_card", "scan_recent_card"])
+    + f"""
     .st-key-scan_folder_card {{
         margin-bottom: 2px;
     }}
@@ -116,7 +106,7 @@ inject_key_css(
     .st-key-scan_web_browse_panel {{
         background: {SURFACE_PANEL};
         border: none !important;
-        border-radius: 12px !important;
+        border-radius: 8px !important;
         padding: 12px 14px;
         margin-top: 8px;
     }}
@@ -129,7 +119,7 @@ inject_key_css(
 )
 
 with st.container(border=True, key="scan_folder_card"):
-    section_label("选择扫描文件夹", "支持自动扫描子文件夹")
+    section_label("选择扫描文件夹", "会同时扫描该文件夹下的子文件夹")
     path_col, pick_col, web_col, run_col = st.columns([3.4, 1.45, 1.85, 1.3], vertical_alignment="bottom")
     with path_col:
         folder = st.text_input(
@@ -269,7 +259,7 @@ with st.expander("最近扫描记录"):
         st.write(f"#{run['id']} · {label} · {run['started_at']} UTC")
         st.caption(run["folder"] or "所选文件")
         if summary is None:
-            st.caption("尚无结束记录。若前次进程已退出，可重扫同一目录，已提交的索引会被复用。")
+            st.caption("上次扫描未完成。重新扫描同一文件夹即可继续，已记录的文件会被复用。")
         else:
             st.caption(f"成功 {summary['success']} · 跳过 {summary['skipped']} · 失败 {summary['failed']}")
             for error in summary["errors"]:

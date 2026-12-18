@@ -67,6 +67,7 @@ from ui.components import (
     apply_workbench_chrome,
     empty_state_card,
     inject_key_css,
+    panel_card_css,
     page_header,
     render_workflow_stepper,
     semantic_badge_html,
@@ -82,36 +83,20 @@ apply_workbench_chrome("作品与选片", ":material/fact_check:", active_page="
 page_header(
     "",
     "作品与选片",
-    "查看合成作品与版本变化 · 对比评分并挑选值得保留的照片",
+    "查看并对比合成作品的不同版本，按照片质量挑选需要保留和导出的照片。",
 )
 render_workflow_stepper(5)
 
 # 仅通过 .st-key- 局部注入本页卡片与无框胶囊滑槽样式，不覆写 Streamlit 全局内部 DOM
 inject_key_css(
-    f"""
-    .st-key-p5_work_detail_nav,
-    .st-key-p5_work_detail_stage,
-    .st-key-p5_work_detail_panel,
-    .st-key-p5_work_preview_card,
-    .st-key-p5_cull_toolbar_card,
-    .st-key-p5_score_inspector {{
-        background: {CARD_BG};
-        backdrop-filter: {GLASS_BLUR};
-        -webkit-backdrop-filter: {GLASS_BLUR};
-        border-top: 1.5px solid rgba(255, 255, 255, 1) !important;
-        border-left: 1.5px solid rgba(255, 255, 255, 0.92) !important;
-        border-right: 1px solid {CARD_BORDER} !important;
-        border-bottom: 1px solid rgba(162, 202, 192, 0.52) !important;
-        border-radius: {RADIUS_CARD} !important;
-        box-shadow: {SHADOW_CARD};
-    }}
+    panel_card_css(["p5_work_detail_nav", "p5_work_detail_stage", "p5_work_detail_panel",
+                    "p5_work_preview_card", "p5_cull_toolbar_card", "p5_score_inspector",
+                    "p5_works_gallery_card", "p5_cull_grid_card", "p5_album_card"])
+    + f"""
     .st-key-p5_works_gallery_card,
     .st-key-p5_cull_grid_card,
     .st-key-p5_album_card {{
-        background: transparent;
-        border: none !important;
-        box-shadow: none !important;
-        padding: 0 !important;
+        padding: 16px !important;
     }}
     .st-key-p5_cull_toolbar_card {{
         margin-bottom: 14px;
@@ -128,7 +113,7 @@ inject_key_css(
         gap: 3px;
         background: {SURFACE_SUBTLE};
         padding: 3px;
-        border-radius: 999px;
+        border-radius: 8px;
     }}
     .st-key-p5_works_filter_wrap div[role="radiogroup"] label,
     .st-key-p5_detail_mode_wrap div[role="radiogroup"] label,
@@ -136,7 +121,7 @@ inject_key_css(
     .st-key-p5_album_filter_wrap div[role="radiogroup"] label {{
         background: transparent;
         border: none !important;
-        border-radius: 999px;
+        border-radius: 8px;
         padding: 4px 13px;
         margin: 0;
         transition: background 0.16s ease, box-shadow 0.16s ease;
@@ -263,7 +248,7 @@ def _corner_badge(text: str, *, tone: str = "dark", side: str = "left") -> str:
     }
     style_color = palettes.get(tone, palettes["dark"])
     return (
-        f'<span style="position:absolute;top:8px;{pos}padding:3px 9px;border-radius:999px;'
+        f'<span style="position:absolute;top:8px;{pos}padding:3px 9px;border-radius:8px;'
         f'font-size:11px;font-weight:600;line-height:1.3;{style_color}'
         f'backdrop-filter:blur(4px);white-space:nowrap">{safe_text}</span>'
     )
@@ -295,11 +280,11 @@ def _render_photo_frame(
 
     box_styles = {
         "card": (
-            f"position:relative;width:100%;aspect-ratio:4/3;border-radius:11px;overflow:hidden;"
+            f"position:relative;width:100%;aspect-ratio:4/3;border-radius:8px;overflow:hidden;"
             f"background:{SURFACE_PANEL};border:none;margin-bottom:8px;"
         ),
         "inspector": (
-            f"position:relative;width:100%;aspect-ratio:4/3;border-radius:11px;overflow:hidden;"
+            f"position:relative;width:100%;aspect-ratio:4/3;border-radius:8px;overflow:hidden;"
             f"background:{SURFACE_PANEL};border:none;margin-bottom:10px;"
         ),
         "mini": (
@@ -307,17 +292,17 @@ def _render_photo_frame(
             f"background:{SURFACE_PANEL};border:2px solid {PRIMARY if active_ring else 'transparent'};margin-bottom:4px;"
         ),
         "hero": (
-            f"position:relative;width:100%;height:380px;border-radius:12px;overflow:hidden;"
+            f"position:relative;width:100%;height:380px;border-radius:8px;overflow:hidden;"
             f"background:rgba(220,240,232,0.55);border:none;display:flex;"
             f"align-items:center;justify-content:center;margin-bottom:8px;"
         ),
         "compare": (
-            f"position:relative;width:100%;height:320px;border-radius:12px;overflow:hidden;"
+            f"position:relative;width:100%;height:320px;border-radius:8px;overflow:hidden;"
             f"background:rgba(220,240,232,0.55);border:none;display:flex;"
             f"align-items:center;justify-content:center;margin-bottom:6px;"
         ),
         "lightbox": (
-            f"position:relative;width:100%;height:52vh;border-radius:12px;overflow:hidden;"
+            f"position:relative;width:100%;height:52vh;border-radius:8px;overflow:hidden;"
             f"background:rgba(220,240,232,0.55);border:none;display:flex;"
             f"align-items:center;justify-content:center;margin:6px 0 10px 0;"
         ),
@@ -848,7 +833,7 @@ def _render_work_detail(selected_id: int):
 
             elif canvas_mode == "版本对比":
                 if len(chain) < 2:
-                    st.info("当前作品仅有 1 个版本；在右侧生成新版本后，即可在此等大对比差异。")
+                    st.info("当前作品只有一个版本。使用右侧功能生成新版本后，即可并排对比。")
                     if detail["status"] == "completed":
                         _render_photo_frame(
                             detail.get("output_path"), mode="hero", max_px=1100
@@ -900,7 +885,7 @@ def _render_work_detail(selected_id: int):
                                         str(ver_item.get("error_message") or "未产生输出")
                                     )
                                     st.html(
-                                        f'<div style="position:relative;width:100%;height:320px;border-radius:10px;'
+                                        f'<div style="position:relative;width:100%;height:320px;border-radius:8px;'
                                         f'background:#FEF7EB;border:1px dashed #E9CCA0;display:flex;align-items:center;'
                                         f'justify-content:center;padding:14px;text-align:center;color:#94570D;font-size:13px">'
                                         f'生成失败：{err_txt}{badge}</div>'
@@ -939,7 +924,7 @@ def _render_work_detail(selected_id: int):
             else:  # 来源照片
                 sources = detail.get("sources") or []
                 if not sources:
-                    st.info("该版本未关联来源照片记录。")
+                    st.info("没有找到此版本使用的原始照片记录。")
                 else:
                     if detail.get("missing_source_count", 0) > 0:
                         st.warning(
@@ -1006,7 +991,7 @@ def _render_work_detail(selected_id: int):
         with st.container(border=True, key="p5_work_detail_panel", height="stretch"):
             st.markdown("**基于当前作品生成新版本**")
             if latest_completed is None:
-                st.info("该作品尚未有已完成的基线版本，无法从此链继续重生成。")
+                st.info("这件作品没有已完成的版本。请先生成并保存一个版本，再继续修改。")
                 return
 
             st.caption(
@@ -1192,7 +1177,7 @@ def _render_work_detail(selected_id: int):
                     else:
                         st.error(f"预览生成失败：{prev_outcome['error']}")
                 except EngineNotReadyError:
-                    st.warning("当前环境未就绪，无法预览此类型的重新生成。")
+                    st.warning("本机缺少此操作所需的运行环境，暂时无法生成预览。")
                 except (VersionConflictError, ValueError) as exc:
                     st.error(str(exc))
                 except Exception as exc:
@@ -1250,7 +1235,7 @@ def _render_work_detail(selected_id: int):
                     prev_uri = _pil_to_data_uri(prev_pil, max_px=640)
                     badge_new = _corner_badge("新参数预览（未入库）", tone="green", side="left")
                     st.html(
-                        f'<div style="position:relative;width:100%;height:320px;border-radius:10px;'
+                        f'<div style="position:relative;width:100%;height:320px;border-radius:8px;'
                         f'overflow:hidden;background:#EDF2EE;border:1px solid {CARD_BORDER};'
                         f'display:flex;align-items:center;justify-content:center;margin-bottom:6px">'
                         f'<img src="{prev_uri}" alt="preview" style="max-width:100%;max-height:100%;'
@@ -1406,7 +1391,7 @@ def _render_score_inspector_panel(
             sub_metrics = ""
 
         st.html(
-            f'<div style="background:{SURFACE_PANEL};border:none;border-radius:12px;'
+            f'<div style="background:{SURFACE_PANEL};border:none;border-radius:8px;'
             f'padding:13px 14px;margin-bottom:12px">'
             f'<div style="display:flex;align-items:baseline;gap:6px">'
             f'<span style="font-size:36px;font-weight:700;color:{PRIMARY};line-height:1.05;'
@@ -1423,7 +1408,7 @@ def _render_score_inspector_panel(
         if item["has_score"] and reasons:
             reason_rows = "".join(
                 f'<div style="display:flex;align-items:flex-start;gap:8px;padding:8px 11px;'
-                f'border-radius:10px;background:{HIGHLIGHT_BG};border:none;'
+                f'border-radius:8px;background:{HIGHLIGHT_BG};border:none;'
                 f'margin-bottom:6px;font-size:12.5px;color:{PRIMARY_HOVER};line-height:1.4">'
                 f'<span style="margin-top:2px;flex-shrink:0">{check_img}</span>'
                 f'<span>{html.escape(str(r))}</span></div>'
@@ -1431,7 +1416,7 @@ def _render_score_inspector_panel(
             )
         else:
             reason_rows = (
-                f'<div style="padding:9px 11px;border-radius:10px;background:{SURFACE_PANEL};'
+                f'<div style="padding:9px 11px;border-radius:8px;background:{SURFACE_PANEL};'
                 f'border:none;font-size:12px;color:{TEXT_SECONDARY};'
                 f'margin-bottom:8px">点击上方「开始质量评分」后，将在此列出清晰度、曝光与构图原因。</div>'
             )
@@ -1764,7 +1749,7 @@ with tab_scoring:
                                         gap: 3px !important;
                                         width: 100%;
                                         background: {SURFACE_SUBTLE};
-                                        border-radius: 10px;
+                                        border-radius: 8px;
                                         padding: 3px;
                                     }}
                                     .st-key-{radio_wrap_key} div[role="radiogroup"] label {{

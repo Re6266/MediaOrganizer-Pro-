@@ -69,6 +69,7 @@ from ui.components import (
     empty_state_card,
     encode_card_thumb_uri,
     inject_key_css,
+    panel_card_css,
     page_header,
     render_media_thumb_card,
     render_workflow_stepper,
@@ -86,7 +87,7 @@ apply_workbench_chrome("本地 AI 合成", ":material/auto_awesome:", active_pag
 page_header(
     "",
     "本地 AI 合成",
-    "支持从媒体库照片组选择或上传新照片组；生成先看预览，确认后再正式入库（自动记录来源与版本）。",
+    "选择 2–8 张同一场景的照片，调整表情、光线或局部造型。满意后保存预览为作品。",
 )
 render_workflow_stepper(4)
 
@@ -104,28 +105,8 @@ _P4_CARD_KEYS = [
 ]
 
 inject_key_css(
-    f"""
-    .st-key-p4_status_card,
-    .st-key-p4_source_card,
-    .st-key-p4_analysis_card,
-    .st-key-p4_quick_input_card,
-    .st-key-p4_quick_preview_card,
-    .st-key-p4_fusion_input_card,
-    .st-key-p4_fusion_preview_card,
-    .st-key-p4_region_input_card,
-    .st-key-p4_region_preview_card,
-    .st-key-p4_gen_card {{
-        background: {CARD_BG};
-        backdrop-filter: {GLASS_BLUR};
-        -webkit-backdrop-filter: {GLASS_BLUR};
-        border-top: 1.5px solid rgba(255, 255, 255, 1) !important;
-        border-left: 1.5px solid rgba(255, 255, 255, 0.92) !important;
-        border-right: 1px solid {CARD_BORDER} !important;
-        border-bottom: 1px solid rgba(162, 202, 192, 0.52) !important;
-        border-radius: {RADIUS_CARD} !important;
-        box-shadow: {SHADOW_CARD};
-        margin-bottom: 2px;
-    }}
+    panel_card_css(_P4_CARD_KEYS)
+    + f"""
     .st-key-p4_source_card button,
     .st-key-p4_quick_input_card button,
     .st-key-p4_quick_preview_card button,
@@ -139,14 +120,14 @@ inject_key_css(
     .st-key-p4_deepseek_card {{
         background: rgba(248, 253, 250, 0.92) !important;
         border: 1px solid rgba(22, 163, 74, 0.20) !important;
-        border-radius: 14px !important;
-        box-shadow: 0 4px 14px -6px rgba(15, 62, 58, 0.08) !important;
+        border-radius: 10px !important;
+        box-shadow: 0 4px 14px -6px rgba(82, 62, 46, 0.08) !important;
         margin: 4px 0 8px !important;
     }}
     .st-key-p4_quick_builder_box {{
         background: rgba(244, 251, 247, 0.82) !important;
         border: 1px solid rgba(22, 163, 74, 0.14) !important;
-        border-radius: 12px !important;
+        border-radius: 8px !important;
         padding: 10px 12px 8px !important;
         margin: 2px 0 4px !important;
     }}
@@ -154,24 +135,24 @@ inject_key_css(
         min-height: 34px !important;
         padding: 0 10px !important;
         font-size: 12.5px !important;
-        border-radius: 999px !important;
+        border-radius: 8px !important;
     }}
     .st-key-p4_inspiration_box button {{
         min-height: 34px !important;
         padding: 0 12px !important;
         font-size: 12.5px !important;
         font-weight: 500 !important;
-        border-radius: 999px !important;
+        border-radius: 8px !important;
         background: rgba(255, 255, 255, 0.94) !important;
         border: 1px solid rgba(22, 163, 74, 0.22) !important;
         color: {TEXT_PRIMARY} !important;
-        box-shadow: 0 2px 6px -4px rgba(15, 62, 58, 0.12) !important;
+        box-shadow: 0 2px 6px -4px rgba(82, 62, 46, 0.12) !important;
         transition: all 0.16s ease !important;
     }}
     .st-key-p4_inspiration_box button:hover {{
         background: rgba(22, 163, 74, 0.10) !important;
         border-color: rgba(22, 163, 74, 0.48) !important;
-        color: #15803D !important;
+        color: #41624A !important;
     }}
     """
     + soft_secondary_buttons_css(_P4_CARD_KEYS + ["p4_deepseek_card", "p4_quick_builder_box"])
@@ -313,7 +294,7 @@ def _render_deepseek_config_card(parse_mode: str) -> None:
     editing = bool(st.session_state.get("p4_ds_editing", False))
 
     with st.container(border=True, key="p4_deepseek_card"):
-        dot_color = "#16A34A" if configured else "#D97706"
+        dot_color = "#56765D" if configured else "#B47B50"
         status_text = "已配置" if configured else "未配置"
         status_bg = "rgba(22, 163, 74, 0.12)" if configured else "rgba(217, 119, 6, 0.12)"
 
@@ -336,14 +317,14 @@ def _render_deepseek_config_card(parse_mode: str) -> None:
                 f'<span style="font-size:12px;color:{TEXT_SECONDARY};white-space:nowrap">deepseek official</span>'
                 f'</div>'
                 f'<span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;'
-                f'font-weight:600;padding:2px 10px;border-radius:999px;background:{status_bg};'
+                f'font-weight:600;padding:2px 10px;border-radius:8px;background:{status_bg};'
                 f'color:{dot_color};white-space:nowrap;flex-shrink:0">'
                 f'<span style="width:6px;height:6px;border-radius:50%;background:{dot_color}"></span>'
                 f'{status_text}</span></div>'
             )
             st.html(
                 f'<div style="font-family:Consolas,monospace;font-size:13px;color:{TEXT_PRIMARY};'
-                f'background:#FFFFFF;border:1px solid rgba(22,163,74,0.22);border-radius:10px;'
+                f'background:#FFFFFF;border:1px solid rgba(22,163,74,0.22);border-radius:8px;'
                 f'padding:8px 12px;margin:2px 0 6px;letter-spacing:0.03em;overflow:hidden;text-overflow:ellipsis">'
                 f'{html.escape(masked_key)}</div>'
             )
@@ -390,7 +371,7 @@ def _render_deepseek_config_card(parse_mode: str) -> None:
                 f'<span style="font-size:12px;color:{TEXT_SECONDARY};white-space:nowrap">deepseek official</span>'
                 f'</div>'
                 f'<span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;'
-                f'font-weight:600;padding:2px 10px;border-radius:999px;background:{status_bg};'
+                f'font-weight:600;padding:2px 10px;border-radius:8px;background:{status_bg};'
                 f'color:{dot_color};white-space:nowrap;flex-shrink:0">'
                 f'<span style="width:6px;height:6px;border-radius:50%;background:{dot_color}"></span>'
                 f'{status_text}</span></div>'
@@ -531,7 +512,7 @@ def _render_adaptive_preview_image(pil_img: Image.Image, caption: str = "") -> N
         else ""
     )
     st.html(
-        f'<div style="width:100%;max-height:420px;border-radius:12px;overflow:hidden;'
+        f'<div style="width:100%;max-height:420px;border-radius:8px;overflow:hidden;'
         f'background:{SURFACE_PANEL};border:none;display:flex;'
         f'align-items:center;justify-content:center;margin-bottom:8px">'
         f'<img src="{uri}" alt="合成预览图" style="max-width:100%;max-height:420px;'
@@ -575,7 +556,7 @@ def _render_source_group_thumb(item: dict, index: int) -> None:
     safe_meta = html.escape(f"媒体 #{item['id']}")
     if uri:
         media_box = (
-            f'<div style="width:100%;height:230px;border-radius:12px;overflow:hidden;'
+            f'<div style="width:100%;height:230px;border-radius:8px;overflow:hidden;'
             f'background:{SURFACE_PANEL};border:none;display:flex;align-items:center;'
             f'justify-content:center;padding:6px">'
             f'<img src="{uri}" alt="{safe_name}" '
@@ -584,7 +565,7 @@ def _render_source_group_thumb(item: dict, index: int) -> None:
         )
     else:
         media_box = (
-            f'<div style="width:100%;height:230px;border-radius:12px;background:{SURFACE_PANEL};'
+            f'<div style="width:100%;height:230px;border-radius:8px;background:{SURFACE_PANEL};'
             f'display:flex;align-items:center;justify-content:center;color:{TEXT_SECONDARY};'
             f'font-size:12px">暂无预览</div>'
         )
@@ -647,7 +628,7 @@ active_group_name = ""
 active_items = []
 
 with st.container(border=True, key="p4_source_card"):
-    section_label("1. 提交照片组", "至少 2 张，最多 8 张 · 支持媒体库照片组与本地上传")
+    section_label("1. 选择照片组", "从媒体库选择或上传 2–8 张照片")
 
     input_source = st.radio(
         "选择照片来源",
@@ -762,7 +743,7 @@ with st.container(border=True, key="p4_source_card"):
     if active_group_id is not None and len(active_items) >= 2:
         st.html(
             f'<div style="display:flex;align-items:center;justify-content:space-between;'
-            f'padding:9px 14px;border-radius:11px;background:{HIGHLIGHT_BG};border:none;'
+            f'padding:9px 14px;border-radius:8px;background:{HIGHLIGHT_BG};border:none;'
             f'margin:6px 0 12px;font-size:13px;color:{TEXT_PRIMARY}">'
             f'<span>已就绪照片组：<b>{html.escape(str(active_group_name))}</b> 〔组 #{active_group_id}〕</span>'
             f'{semantic_badge_html(f"共 {len(active_items)} 张有效照片", "green")}</div>'
@@ -783,7 +764,7 @@ if active_group_id is not None and len(active_items) >= 2:
         suggestion = suggest_roles(analyses)
 
     with st.container(border=True, key="p4_analysis_card"):
-        section_label("2. 照片分析结果", "自动评估每张照片的亮度、色温、清晰度与人像定位状态")
+        section_label("2. 照片分析结果", "查看照片的亮度、色温、清晰度和人脸识别情况")
         _temp_cn = {"warm": "暖色调", "cool": "冷色调", "neutral": "自然中性"}
         _face_cn = {"mediapipe": "已精准定位", "haar": "已基础识别", "none": "未检测到人脸"}
         st.dataframe(
@@ -834,7 +815,7 @@ if active_group_id is not None and len(active_items) >= 2:
         it = id_to_item[int(mid)]
         return f"{it['file_name']} 〔#{it['id']}〕"
 
-    page_tabs = st.tabs(["3. 快速合成", "4. 精细融合", "5. 局部编辑"])
+    page_tabs = st.tabs(["快速合成", "精细融合", "局部编辑"])
 
     # ==========================================
     # Tab 1: 3. 快速合成（一句话）
@@ -844,10 +825,10 @@ if active_group_id is not None and len(active_items) >= 2:
 
         with q_left:
             with st.container(border=True, key="p4_quick_input_card"):
-                section_label("3. 快速合成（一句话）", "本地规则 A + DeepSeek B 混合解析")
+                section_label("快速合成", "用一句话说明想要的效果")
                 st.caption(
-                    "直接描述底图、表情、光线或发色/衣色来源；明确指令纯本地零联网解析，口语描述可交由 DeepSeek 理解（原图不上传）。"
-                    "换发型或衣服款式请前往「5. 局部编辑 → 5.2 生成式重绘」。"
+                    "说明以哪张照片为底图，并指定要参考的表情、光线或颜色。"
+                    "更换发型或衣服款式，请使用「局部编辑」中的生成式重绘。"
                 )
 
                 def _set_compose_text(text: str) -> None:
@@ -889,7 +870,7 @@ if active_group_id is not None and len(active_items) >= 2:
                 with st.container(border=False, key="p4_quick_builder_box"):
                     st.html(
                         f'<div style="font-size:11.5px;font-weight:600;color:{TEXT_SECONDARY};'
-                        f'margin-bottom:4px">快捷指令积木 · 点选追加到上方输入框</div>'
+                        f'margin-bottom:4px">快捷指令 · 选择照片与调整项后加入上方描述</div>'
                     )
                     b_col1, b_col2, b_col3 = st.columns(
                         [1.05, 1.45, 0.95], gap="small", vertical_alignment="bottom"
@@ -1009,14 +990,19 @@ if active_group_id is not None and len(active_items) >= 2:
                     "解析方式",
                     ["auto", "llm", "rule"],
                     format_func=lambda value: {
-                        "auto": "混合模式（规则优先）",
-                        "llm": "DeepSeek 智能理解",
-                        "rule": "仅本地规则（离线）",
+                        "auto": "自动",
+                        "llm": "智能理解",
+                        "rule": "仅本地",
                     }[value],
                     horizontal=True,
                     key="compose_parse_mode",
                 )
-                _render_deepseek_config_card(parse_mode)
+                st.caption({
+                    "auto": "先在本机解析，难以判断时才联网。联网会发送指令、文件名和照片分析信息，原图不上传。",
+                    "llm": "优先联网理解自然语言。会发送指令、文件名和照片分析信息，原图不上传。",
+                    "rule": "只在本机解析指令，无需联网。建议明确写出照片编号和调整项目。",
+                }[parse_mode])
+                # 密钥通过运行环境或本机 .env 提供，不在业务页面展示。
 
                 def run_parse(command_text: str, mode: str) -> None:
                     rule_command = parse_command(command_text, cmd_labels)
@@ -1062,7 +1048,7 @@ if active_group_id is not None and len(active_items) >= 2:
                 if st.button("解析指令", type="primary", width="stretch"):
                     command_text = st.session_state.get("compose_command_text", "").strip()
                     if not command_text:
-                        st.warning("先写一句话再解析。")
+                        st.warning("请输入想要的合成效果，再点击「解析指令」。")
                     else:
                         run_parse(command_text, parse_mode)
 
@@ -1164,7 +1150,7 @@ if active_group_id is not None and len(active_items) >= 2:
                             if no_op:
                                 st.warning(
                                     "这条指令解析后没有任何可执行的改动：没有指定表情、光线或改色来源。"
-                                    "如果是想换发型、换衣服款式，请到「5. 局部编辑 → 5.2 生成式重绘」。"
+                                    "如果想换发型或衣服款式，请使用「局部编辑 → 生成式重绘」。"
                                 )
                             else:
                                 try:
@@ -1416,8 +1402,8 @@ if active_group_id is not None and len(active_items) >= 2:
 
         with f_left:
             with st.container(border=True, key="p4_fusion_input_card"):
-                section_label("4. 精细融合（手动）", "适合要精确控制眼、嘴、光线和算法时使用")
-                st.caption("4.1 选择参考角色（按「文件名 〔#媒体ID〕」精确区分）")
+                section_label("精细融合", "手动选择底图、表情参考图和光线参考图")
+                st.caption("根据文件名选择需要参考的照片。")
                 media_id_list = [int(item["id"]) for item in active_items]
                 base_id = st.selectbox(
                     "底图（决定姿态与背景）",
@@ -1439,26 +1425,59 @@ if active_group_id is not None and len(active_items) >= 2:
                     key="manual_light_id",
                 )
 
-                section_label("4.2 基础参数", "日常只调这两项")
+                section_label("基础参数", "调整光线接近参考图的程度与边缘过渡")
+                inject_key_css("""
+                    .st-key-fusion_light_parameter [data-testid="stSliderTickBar"] > :first-child::after {
+                        content: "（保留底图）";
+                    }
+                    .st-key-fusion_light_parameter [data-testid="stSliderTickBar"] > :last-child::after {
+                        content: "（更接近参考图）";
+                    }
+                    .st-key-fusion_feather_parameter [data-testid="stSliderTickBar"] > :first-child::after {
+                        content: "（边缘清晰）";
+                    }
+                    .st-key-fusion_feather_parameter [data-testid="stSliderTickBar"] > :last-child::after {
+                        content: "（过渡柔和）";
+                    }
+                    .st-key-fusion_light_parameter [data-testid="stSliderTickBar"],
+                    .st-key-fusion_feather_parameter [data-testid="stSliderTickBar"] {
+                        gap: 4px;
+                        flex-wrap: wrap;
+                        height: auto !important;
+                        min-height: 24px;
+                        line-height: 1.5;
+                        align-items: flex-start;
+                    }
+                    .st-key-fusion_light_parameter,
+                    .st-key-fusion_feather_parameter {
+                        padding-bottom: 20px;
+                    }
+                    .st-key-fusion_light_parameter [data-testid="stSliderTickBar"] > *,
+                    .st-key-fusion_feather_parameter [data-testid="stSliderTickBar"] > * {
+                        white-space: nowrap;
+                    }
+                """)
                 p2, p3 = st.columns(2, gap="small")
-                lighting_strength = p2.slider(
-                    "光照强度",
-                    0.0,
-                    1.0,
-                    0.6,
-                    0.05,
-                    help="调高：更接近光线参考图的亮度与色温；调低：保留底图原光线；0 = 完全不改光线。",
-                )
-                feather = p3.slider(
-                    "边缘羽化",
-                    0,
-                    30,
-                    9,
-                    1,
-                    help="调高：贴片边缘过渡更软；调低：边缘更锐利。9 左右常用。",
-                )
+                with p2, st.container(key="fusion_light_parameter"):
+                    lighting_strength = st.slider(
+                        "光线参考程度",
+                        0.0,
+                        1.0,
+                        0.6,
+                        0.05,
+                        help="调高：更接近光线参考图的亮度与色温；调低：保留底图原光线；0 = 完全不改光线。",
+                    )
+                with p3, st.container(key="fusion_feather_parameter"):
+                    feather = st.slider(
+                        "边缘羽化",
+                        0,
+                        30,
+                        9,
+                        1,
+                        help="调高：贴片边缘过渡更软；调低：边缘更锐利。9 左右常用。",
+                    )
 
-                section_label("4.3 高级融合参数", "默认参数已够用，需要时再展开")
+                section_label("高级融合参数", "需要细调时展开")
                 with st.expander("展开高级参数", expanded=False):
                     a1, a2 = st.columns(2, gap="small")
                     eye_strength = a1.slider(
@@ -1469,6 +1488,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         0.05,
                         help="调高：更多搬用参考图的眼睛表情；0 = 完全不动眼睛（建议保持 0）。",
                     )
+                    a1.caption('调低保留底图眼睛，调高更接近参考眼睛。')
                     mouth_strength = a2.slider(
                         "嘴部强度",
                         0.0,
@@ -1477,6 +1497,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         0.05,
                         help="调高：越像参考图的嘴；1.0 = 尽量原样照搬；低于 0.2 牙齿易偏薄。",
                     )
+                    a2.caption('调低保留底图嘴巴，调高更接近参考嘴巴。')
                     a3, a4 = st.columns(2, gap="small")
                     color_strength = a3.slider(
                         "颜色对齐强度",
@@ -1486,6 +1507,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         0.05,
                         help="调高：把贴过来的嘴色向底图肤色对齐；跨人时建议调高。",
                     )
+                    a3.caption('调高让参考区域的颜色更接近底图肤色。')
                     warp_strength = a4.slider(
                         "嘴型变形强度",
                         0.0,
@@ -1494,6 +1516,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         0.05,
                         help="调高：先把参考嘴拉向底图嘴型；同脸照搬保持 0。",
                     )
+                    a4.caption('调低保留参考嘴型，调高更贴合底图嘴型。')
 
                     blend_mode = st.selectbox(
                         "融合算法",
@@ -1641,7 +1664,7 @@ if active_group_id is not None and len(active_items) >= 2:
 
         with f_right:
             with st.container(border=True, key="p4_fusion_preview_card"):
-                section_label("4.4 融合结果预览", "包含来源说明与自动质检")
+                section_label("融合结果预览", "查看效果、来源照片和质量提示")
                 fusion_prev = st.session_state.get("manual_fusion_preview")
                 if fusion_prev and fusion_prev.get("group_id") == active_group_id:
                     _render_adaptive_preview_image(fusion_prev["image"])
@@ -1719,7 +1742,7 @@ if active_group_id is not None and len(active_items) >= 2:
     with page_tabs[2]:
         if not segment_model_available():
             with st.container(border=True, key="p4_region_input_card"):
-                section_label("5. 局部编辑", "染色 / 背景 / 色调 / 发型衣款")
+                section_label("局部编辑", "调整发色、衣色、背景和造型")
                 st.warning(
                     "缺少分割模型 models/selfie_multiclass_256x256.tflite，本节不可用。",
                     icon="⚠️",
@@ -1730,7 +1753,7 @@ if active_group_id is not None and len(active_items) >= 2:
 
             with reg_left:
                 with st.container(border=True, key="p4_region_input_card"):
-                    section_label("5.1 像素编辑", "只改颜色与背景，保留原图发丝与衣褶")
+                    section_label("改色与背景", "调整颜色，保留原图的发丝与衣褶")
                     edit_target_id = st.selectbox(
                         "要改哪张照片",
                         media_id_list,
@@ -1753,7 +1776,9 @@ if active_group_id is not None and len(active_items) >= 2:
 
                     s1, s2 = st.columns(2, gap="small")
                     hair_strength = s1.slider("头发改色强度", 0.0, 1.0, 0.75, 0.05)
+                    s1.caption('调高更接近所选发色。')
                     clothes_strength = s2.slider("衣服改色强度", 0.0, 1.0, 0.75, 0.05)
+                    s2.caption('调高更接近所选衣色。')
 
                     b1, b2 = st.columns(2, gap="small")
                     bg_choice = b1.selectbox(
@@ -1778,6 +1803,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         )
                     elif bg_choice == "虚化":
                         blur_strength = b2.slider("虚化程度", 11, 91, 45, 2)
+                        b2.caption('调高使背景更模糊。')
 
                     g1, g2 = st.columns(2, gap="small")
                     tone_choice = g1.selectbox(
@@ -1786,6 +1812,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         key="tone_choice",
                     )
                     tone_strength = g2.slider("色调强度", 0.0, 1.0, 0.6, 0.05)
+                    g2.caption('调高更接近所选色调。')
 
                     if st.button(
                         "应用改色 / 换背景（生成预览）",
@@ -1942,15 +1969,15 @@ if active_group_id is not None and len(active_items) >= 2:
                         )
 
             with st.container(border=True, key="p4_gen_card"):
-                with st.expander("5.2 进阶生成式重绘：换发型 / 换衣服款式", expanded=False):
+                with st.expander("生成式重绘（换发型或衣服款式）", expanded=False):
                     st.caption(
                         "支持对「头发」或「衣服」区域进行款式重绘，适合需要改变造型款式的场景；"
-                        "若只需微调颜色或背景，推荐直接使用上方的本地像素编辑。"
+                        "如果只想调整颜色或背景，可以使用上方的「改色与背景」。"
                     )
                     gen_ok, _gen_msg = generative_available()
                     if not gen_ok:
                         st.info(
-                            "进阶生成式重绘扩展环境尚未安装，当前可继续使用上方的「本地融合」与「像素编辑」功能。"
+                            "本机尚未配置好重绘所需的模型及运行环境。可以先使用上方的改色与背景功能。"
                         )
                     else:
                         q1, q2, q3 = st.columns(3, gap="small")
@@ -2000,13 +2027,19 @@ if active_group_id is not None and len(active_items) >= 2:
 
                         with st.expander("高级参数", expanded=False):
                             a1, a2, a3 = st.columns(3, gap="small")
-                            gen_steps = a1.slider("采样步数", 15, 40, 28, 1)
+                            gen_steps = a1.slider("采样步数", 15, 40, 15, 1)
+                            a1.caption('步数越多，计算时间越长。')
                             gen_guidance = a2.slider("文字引导强度", 3.0, 10.0, 6.5, 0.5)
+                            a2.caption('调高更遵循文字描述。')
                             gen_ip = a3.slider("参考图影响", 0.0, 1.0, 0.6, 0.05)
+                            a3.caption('调高更多采用参考图的特征。')
                             a4, a5, a6 = st.columns(3, gap="small")
                             gen_grow = a4.slider("外扩比例", 0.0, 0.45, 0.12, 0.01)
+                            a4.caption('调高扩大选区周围的修改范围。')
                             gen_control = a5.slider("重绘力度", 0.35, 1.0, 0.9, 0.05)
+                            a5.caption('调低保留原样，调高变化更大。')
                             gen_seed = a6.number_input("随机种子", 0, 999999, 1234, 1)
+                            a6.caption("相同参数与种子便于复现，换数字可尝试不同结果。")
 
                         btn_label = (
                             "AI 看图生成 4 张候选"
@@ -2070,7 +2103,7 @@ if active_group_id is not None and len(active_items) >= 2:
                                                 f"{vision_prompt}, {gen_desc.strip()[:80]}"
                                             )
 
-                                    with st.spinner("本地生成中……"):
+                                    with st.spinner("正在生成重绘结果；CPU 运行可能需要数分钟，请保持页面打开。", show_time=True):
                                         if use_batch:
                                             images, extra = gen_redraw_variants(
                                                 target_img,

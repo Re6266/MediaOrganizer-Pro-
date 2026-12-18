@@ -29,7 +29,10 @@ from ui.components import (
     empty_state_card,
     format_file_size,
     inject_key_css,
+    kpi_card,
+    panel_card_css,
     render_hero_banner,
+    render_workflow_stepper,
     section_label,
 )
 
@@ -39,28 +42,21 @@ from ui.components import (
 apply_workbench_chrome("安全整理", ":material/cleaning_services:", active_page="storage")
 render_hero_banner(
     "安全整理",
-    "先预览、再确认、后执行：移动或复制归档前逐项检查冲突，全程记录操作日志，绝不静默覆盖或删除原文件。",
+    "选择需要归档的文件和目标文件夹，先预览移动或复制计划，再确认执行。系统不会自动删除原文件。",
     icon="storage",
-    mascot_message="整理前我会先把每一项的源路径和目标路径列给你看，确认无误后再动手，原图安全有保障！💚",
+    mascot_message="先核对文件原位置与归档位置。确认无误后，才会执行移动或复制。",
     show_scan_graphic=False,
 )
+render_workflow_stepper(6)
 
 # 玻璃卡片局部样式（仅作用于本页容器，不覆写全局 DOM）
 inject_key_css(
-    f"""
+    panel_card_css(["p6_card_preview", "p6_card_execute", "p6_card_mark", "p6_card_logs"])
+    + f"""
     .st-key-p6_card_preview,
     .st-key-p6_card_execute,
     .st-key-p6_card_mark,
     .st-key-p6_card_logs {{
-        background: {CARD_BG};
-        backdrop-filter: {GLASS_BLUR};
-        -webkit-backdrop-filter: {GLASS_BLUR};
-        border-top: 1.5px solid rgba(255, 255, 255, 1) !important;
-        border-left: 1.5px solid rgba(255, 255, 255, 0.92) !important;
-        border-right: 1px solid {CARD_BORDER} !important;
-        border-bottom: 1px solid rgba(162, 202, 202, 0.52) !important;
-        border-radius: {RADIUS_CARD} !important;
-        box-shadow: {SHADOW_CARD};
         padding: 16px 18px;
     }}
     """
@@ -72,8 +68,8 @@ _SCOPE_LABELS = {
     "仅保留标记": "keep",
 }
 _OPERATION_LABELS = {
-    "移动归档（源文件移入归档目录）": OP_MOVE,
     "复制副本（源文件保留，仅复制一份）": OP_COPY,
+    "移动归档（源文件移入归档目录）": OP_MOVE,
 }
 _CONFLICT_LABELS = {
     "跳过冲突项（推荐，绝不覆盖）": ON_CONFLICT_SKIP,
@@ -97,6 +93,7 @@ with tab_preview:
         operation_label = st.radio(
             "整理方式", list(_OPERATION_LABELS.keys()), horizontal=True
         )
+        st.caption("移动归档会改变原文件位置；复制副本会保留原文件，并在目标文件夹建立副本。")
         conflict_label = st.radio(
             "目标路径冲突时", list(_CONFLICT_LABELS.keys()), horizontal=True
         )
@@ -132,11 +129,16 @@ with tab_preview:
         st.divider()
         summary = plan["summary"]
         c1, c2, c3, c4, c5 = st.columns(5)
-        c1.metric("计划总数", summary["total"])
-        c2.metric("可执行", summary["ready"])
-        c3.metric("冲突", summary["conflict"])
-        c4.metric("源缺失", summary["source_missing"])
-        c5.metric("待人工确认", summary["review_only"])
+        with c1:
+            kpi_card("计划总数", str(summary["total"]), icon="folder")
+        with c2:
+            kpi_card("可执行", str(summary["ready"]), icon="check")
+        with c3:
+            kpi_card("冲突", str(summary["conflict"]), tone="amber", icon="layers")
+        with c4:
+            kpi_card("源缺失", str(summary["source_missing"]), tone="amber", icon="folder")
+        with c5:
+            kpi_card("待人工确认", str(summary["review_only"]), tone="sage", icon="check")
 
         st.caption(
             f"目标根目录：{plan['target_root']}　|　整理方式：{'移动' if plan['operation'] == OP_MOVE else '复制'}"
@@ -195,7 +197,7 @@ with tab_execute:
                 "待删标记项只列入清单，系统不会自动删除；冲突项按所选策略处理，不会静默覆盖任何文件。"
             )
             acknowledged = st.checkbox(
-                "我已核对源路径与目标路径，了解文件将按上述计划整理",
+                "我已核对文件原位置和目标文件夹，确认按预览计划执行",
                 value=False,
             )
 

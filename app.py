@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from contextlib import closing
 import html
+import os
+from pathlib import Path
 
 import streamlit as st
 
@@ -12,28 +14,27 @@ from database import get_all_media, get_connection, init_database
 from ui.components import (
     CARD_BG,
     CARD_BORDER,
-    GLASS_BLUR,
+    DIVIDER_HAIRLINE,
     HIGHLIGHT_BG,
     PRIMARY,
     PRIMARY_HOVER,
-    RADIUS_CARD,
-    SHADOW_CARD,
     SURFACE_HOVER,
     SURFACE_PANEL,
-    SURFACE_SUBTLE,
     TEXT_PRIMARY,
     TEXT_SECONDARY,
     apply_workbench_chrome,
     empty_state_card,
     encode_card_thumb_uri,
     format_file_size,
-    hero_banner,
     inject_key_css,
+    panel_card_css,
     page_header,
     render_kpi_row,
     render_media_thumb_card,
+    render_workflow_stepper,
     section_label,
     semantic_badge_html,
+    static_asset_url,
     svg_icon_img,
 )
 
@@ -45,34 +46,22 @@ apply_workbench_chrome(APP_NAME, ":material/home:", active_page="home")
 init_database()
 
 inject_key_css(
-    f"""
+    panel_card_css(["home_workflow_card", "home_recent_card", "home_status_card"])
+    + f"""
     .st-key-home_workflow_card,
     .st-key-home_recent_card,
     .st-key-home_status_card {{
-        background: {CARD_BG};
-        backdrop-filter: {GLASS_BLUR};
-        -webkit-backdrop-filter: {GLASS_BLUR};
-        border-top: 1.5px solid rgba(255, 255, 255, 1) !important;
-        border-left: 1.5px solid rgba(255, 255, 255, 0.92) !important;
-        border-right: 1px solid {CARD_BORDER} !important;
-        border-bottom: 1px solid rgba(162, 202, 192, 0.52) !important;
-        border-radius: {RADIUS_CARD} !important;
-        box-shadow: {SHADOW_CARD};
         margin-top: 2px;
     }}
     .st-key-home_workflow_card a {{
-        border: 1px solid rgba(255, 255, 255, 0.90) !important;
-        border-radius: 999px !important;
-        background: rgba(255, 255, 255, 0.72) !important;
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-        box-shadow: 0 2px 8px rgba(16, 110, 68, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96);
-        transition: background 0.16s ease, box-shadow 0.16s ease;
+        border: 1px solid {CARD_BORDER} !important;
+        border-radius: 8px !important;
+        background: {CARD_BG} !important;
+        transition: background 0.16s ease, border-color 0.16s ease;
     }}
     .st-key-home_workflow_card a:hover {{
         background: {SURFACE_HOVER} !important;
-        border-color: rgba(22, 163, 74, 0.24) !important;
-        box-shadow: 0 4px 12px rgba(21, 128, 61, 0.14) !important;
+        border-color: rgba(29, 107, 79, 0.35) !important;
     }}
     .st-key-home_workflow_card a p {{
         font-size: 14px !important;
@@ -85,11 +74,12 @@ inject_key_css(
 page_header(
     "",
     "媒体库概览",
-    "扫描、查重和评分在本机运行。可选在线 AI 的输入范围见合成页，移动或复制须在安全整理页确认。",
+    "导入本机照片和视频，查找重复项、建立照片组，并挑选需要保留或导出的作品。",
 )
+render_workflow_stepper(0)
 
 # ==========================
-# 2. 媒体库统计概览（4 格圆角图标 KPI 卡片）
+# 2. 媒体库统计概览（4 格扁平 KPI 卡片）
 # ==========================
 
 media_list = get_all_media()
@@ -104,8 +94,7 @@ render_kpi_row(
             "value": f"{len(media_list):,} 项",
             "tone": "green",
             "icon": "folder",
-            "subtext": "已索引本地记录",
-            "asset": "kpi_scan.png",
+            "subtext": "已添加到媒体库",
         },
         {
             "label": "图片数量",
@@ -113,22 +102,20 @@ render_kpi_row(
             "tone": "slate",
             "icon": "image",
             "subtext": "支持查重、分组与选片",
-            "asset": "kpi_groups.png",
         },
         {
             "label": "视频数量",
             "value": f"{video_count:,} 项",
             "tone": "purple",
             "icon": "video",
-            "subtext": "保留只读索引信息",
+            "subtext": "记录视频信息",
         },
         {
             "label": "总占用空间",
             "value": format_file_size(total_size),
             "tone": "amber",
             "icon": "storage",
-            "subtext": "原始目录只读统计",
-            "asset": "kpi_space.png",
+            "subtext": "已记录的原文件大小",
         },
     ]
 )
@@ -141,7 +128,7 @@ WORKFLOW_ENTRIES = [
     (
         "01",
         "本地媒体扫描",
-        "选择本机文件夹建立索引，自动识别图片与视频元数据。",
+        "选择电脑里的文件夹，将照片和视频添加到媒体库。",
         "pages/1_本地媒体扫描.py",
         ":material/folder_open:",
         "进入扫描",
@@ -149,7 +136,7 @@ WORKFLOW_ENTRIES = [
     (
         "02",
         "重复与相似检测",
-        "通过 SHA-256 与 pHash 找出完全重复和连拍相似照片组。",
+        "找出内容完全相同的文件，以及画面相似的照片。",
         "pages/2_重复检测.py",
         ":material/content_copy:",
         "开始查重",
@@ -157,7 +144,7 @@ WORKFLOW_ENTRIES = [
     (
         "03",
         "照片分组管理",
-        "按条件筛选媒体、转换候选组或自由创建自定义照片组。",
+        "挑选需要一起处理的照片，创建可编辑的照片组。",
         "pages/3_媒体浏览与照片组.py",
         ":material/photo_library:",
         "管理分组",
@@ -165,7 +152,7 @@ WORKFLOW_ENTRIES = [
     (
         "04",
         "本地 AI 合成",
-        "对同组照片进行表情、光线融合或局部改色与重绘预览。",
+        "参考其他照片调整表情、光线、颜色或造型。",
         "pages/4_AI合成.py",
         ":material/auto_awesome:",
         "前往合成",
@@ -173,7 +160,7 @@ WORKFLOW_ENTRIES = [
     (
         "05",
         "结果管理与选片",
-        "对比多版本合成作品，按画质评分挑选并标记保留照片。",
+        "对比不同版本，挑选满意的照片并导出。",
         "pages/5_结果管理与选片.py",
         ":material/fact_check:",
         "选片导出",
@@ -181,22 +168,19 @@ WORKFLOW_ENTRIES = [
 ]
 
 with st.container(border=True, key="home_workflow_card"):
-    section_label("核心整理流程", "按顺序推进，支持随时切换任意步骤")
+    section_label("核心整理流程", "可以按顺序整理，也可以直接进入需要的功能")
     step_cols = st.columns(5, gap="small")
     for col, (step_code, title, desc, target_page, icon_name, link_label) in zip(
         step_cols, WORKFLOW_ENTRIES
     ):
         with col:
             st.html(
-                f'<div style="background:{SURFACE_PANEL};'
-                f'backdrop-filter:blur(12px) saturate(150%);-webkit-backdrop-filter:blur(12px) saturate(150%);'
-                f'border-top:1px solid rgba(255,255,255,0.95);border-left:1px solid rgba(255,255,255,0.85);'
-                f'border-right:1px solid rgba(255,255,255,0.42);border-bottom:1px solid rgba(170,208,202,0.40);'
-                f'box-shadow:0 4px 14px -4px rgba(15,62,58,0.07), inset 0 1px 0 rgba(255,255,255,0.92);'
-                f'border-radius:14px;padding:13px 13px 11px;margin-bottom:8px;height:124px;'
+                f'<div class="home-task" style="background:{SURFACE_PANEL};'
+                f'border:1px solid {CARD_BORDER};'
+                f'border-radius:10px;padding:13px 13px 11px;margin-bottom:8px;min-height:124px;'
                 f'box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-start">'
                 f'<div style="display:inline-flex;align-items:center;padding:2px 8px;'
-                f'border-radius:999px;background:{HIGHLIGHT_BG};color:{PRIMARY};'
+                f'border-radius:8px;background:{HIGHLIGHT_BG};color:{PRIMARY};'
                 f'font-size:11px;font-weight:700;margin-bottom:8px">STEP {step_code}</div>'
                 f'<div style="font-size:14px;font-weight:600;color:{TEXT_PRIMARY};margin-bottom:4px">'
                 f'{html.escape(title)}</div>'
@@ -270,11 +254,8 @@ with right_col:
             ("合成与版本管理", "所有 AI 合成先预览后入库，保留完整版本链"),
         ]
         rows = "".join(
-            f'<div style="display:flex;align-items:flex-start;gap:9px;padding:10px 12px;'
-            f'border-radius:12px;background:{SURFACE_PANEL};'
-            f'border-top:1px solid rgba(255,255,255,0.94);border-left:1px solid rgba(255,255,255,0.82);'
-            f'border-right:1px solid rgba(255,255,255,0.38);border-bottom:1px solid rgba(170,208,202,0.38);'
-            f'box-shadow:0 3px 10px -3px rgba(15,62,58,0.06), inset 0 1px 0 rgba(255,255,255,0.9);margin-bottom:8px">'
+            f'<div style="display:flex;align-items:flex-start;gap:10px;padding:11px 2px;'
+            f'border-bottom:1px solid {DIVIDER_HAIRLINE}">'
             f'<span style="width:20px;height:20px;border-radius:50%;background:{HIGHLIGHT_BG};'
             f'display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px">'
             f'{check_icon}</span>'
@@ -294,3 +275,6 @@ with right_col:
             f'{threshold_badge}'
             f'</div>'
         )
+
+with st.container(key="home_onboarding"):
+    st.html(Path(__file__).with_name("ui") / "workbench_tour.html", unsafe_allow_javascript=True)

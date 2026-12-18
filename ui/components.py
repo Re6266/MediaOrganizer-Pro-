@@ -20,62 +20,30 @@ import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
 # ==========================
-# 设计令牌（鲜翠绿果冻光泽体系）
+# 设计令牌（绿色品牌 · 克制纸感体系）
 # ==========================
 
-PRIMARY = "#158F49"
-PRIMARY_HOVER = "#11753B"
-JELLY_GRADIENT = (
-    "linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.03) 44%, "
-    "rgba(255, 255, 255, 0.10) 48%, rgba(255, 255, 255, 0.0) 70%), "
-    "linear-gradient(105deg, #21AD5C 0%, #158C48 54%, #0E7038 100%)"
-)
-JELLY_GRADIENT_HOVER = (
-    "linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.05) 44%, "
-    "rgba(255, 255, 255, 0.14) 48%, rgba(255, 255, 255, 0.0) 70%), "
-    "linear-gradient(105deg, #26BD65 0%, #189C51 54%, #117E3F 100%)"
-)
-JELLY_SHADOW = (
-    "inset 0 1px 0 rgba(255, 255, 255, 0.42), "
-    "inset 0 -1px 0 rgba(6, 62, 30, 0.22), "
-    "0 6px 18px -4px rgba(14, 112, 56, 0.42)"
-)
+PRIMARY = "#1D6B4F"
+PRIMARY_HOVER = "#15563E"
+JELLY_GRADIENT = PRIMARY
+JELLY_GRADIENT_HOVER = PRIMARY_HOVER
+JELLY_SHADOW = "0 1px 2px rgba(21, 86, 62, 0.16)"
 
-BG = "#EEF8F3"
-SIDEBAR_BG = "#EDF7F2"
-# 真实透明反光玻璃表面：高透半透明 + 清脆斜向镜面高光带（38%→46%→54%）
-CARD_BG = (
-    "linear-gradient(132deg, rgba(255, 255, 255, 0.78) 0%, "
-    "rgba(255, 255, 255, 0.42) 38%, rgba(255, 255, 255, 0.70) 46%, "
-    "rgba(255, 255, 255, 0.36) 54%, rgba(255, 255, 255, 0.56) 100%)"
-)
-CARD_BORDER = "rgba(255, 255, 255, 0.52)"
-GLASS_BLUR = "blur(20px) saturate(170%)"
-SURFACE_SUBTLE = "rgba(255, 255, 255, 0.52)"
-SURFACE_HOVER = "rgba(232, 248, 241, 0.78)"
-SURFACE_PANEL = (
-    "linear-gradient(135deg, rgba(255, 255, 255, 0.64) 0%, "
-    "rgba(255, 255, 255, 0.32) 52%, rgba(255, 255, 255, 0.48) 100%)"
-)
-DIVIDER_HAIRLINE = "rgba(15, 45, 42, 0.07)"
-HIGHLIGHT_BG = "rgba(220, 252, 231, 0.82)"
-TEXT_PRIMARY = "#0F291E"
-TEXT_SECONDARY = "#46615B"
-RADIUS_CARD = "18px"
-# 物理光学玻璃双棱边：上左锐利纯白镜面切线 + 下右清冷微折射 + 轻盈悬浮影
-SHADOW_CARD = (
-    "0 10px 30px -8px rgba(15, 62, 58, 0.11), "
-    "0 2px 8px -2px rgba(15, 62, 58, 0.05), "
-    "inset 0 1.5px 0 rgba(255, 255, 255, 0.96), "
-    "inset 1.5px 0 0 rgba(255, 255, 255, 0.82), "
-    "inset 0 -1px 0 rgba(160, 206, 200, 0.28)"
-)
-GLASS_RIM_INLINE = (
-    "border-top:1.5px solid rgba(255,255,255,0.96);"
-    "border-left:1.5px solid rgba(255,255,255,0.86);"
-    "border-right:1px solid rgba(255,255,255,0.45);"
-    "border-bottom:1px solid rgba(168,208,202,0.48);"
-)
+BG = "#F7F7F4"
+SIDEBAR_BG = "#F2F3EE"
+CARD_BG = "#FFFFFF"
+CARD_BORDER = "#E5E6DE"
+GLASS_BLUR = "none"
+SURFACE_SUBTLE = "#F4F5F0"
+SURFACE_HOVER = "#EDF3EE"
+SURFACE_PANEL = "#F4F5F0"
+DIVIDER_HAIRLINE = "rgba(31, 43, 36, 0.10)"
+HIGHLIGHT_BG = "#E7F0E9"
+TEXT_PRIMARY = "#1F2B25"
+TEXT_SECONDARY = "#5F6D63"
+RADIUS_CARD = "12px"
+SHADOW_CARD = "0 1px 2px rgba(31, 43, 36, 0.05)"
+GLASS_RIM_INLINE = f"border:1px solid {CARD_BORDER};"
 
 STATIC_ASSETS_BASE = "/app/static/assets"
 
@@ -85,18 +53,154 @@ WORKFLOW_STEPS: list[tuple[int, str]] = [
     (3, "照片分组"),
     (4, "AI 合成"),
     (5, "选片导出"),
+    (6, "安全整理"),
 ]
 
-_KPI_ASSET_BY_ICON: dict[str, str] = {
-    "folder": "kpi_scan.png",
-    "image": "kpi_scan.png",
-    "copy": "kpi_groups.png",
-    "layers": "kpi_groups.png",
-    "storage": "kpi_space.png",
-    "check": "kpi_best.png",
-    "spark": "kpi_best.png",
-    "video": "kpi_groups.png",
+# 田园核线稿装饰（lucide / mdi 开源图标路径，24×24 viewBox）
+_SPRIG_PATHS: dict[str, tuple[str, bool]] = {
+    "flower": (
+        '<path d="M12 5a3 3 0 1 1 3 3m-3-3a3 3 0 1 0-3 3m3-3v1M9 8a3 3 0 1 0 3 3M9 8h1m5 0a3 3 0 1 1-3 3m3-3h-1m-2 3v-1"/>'
+        '<circle cx="12" cy="8" r="2"/>'
+        '<path d="M12 10v12m0 0c4.2 0 7-1.667 7-5c-4.2 0-7 1.667-7 5m0 0c-4.2 0-7-1.667-7-5c4.2 0 7 1.667 7 5"/>',
+        False,
+    ),
+    "leaf": (
+        '<path d="M11 20a10 10 0 0 0 10-10a25.9 25.9 0 0 0-1.04-7.281a1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20"/>'
+        '<path d="M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13"/>',
+        False,
+    ),
+    "sprout": (
+        '<path d="M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4a4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3M4 9a5 5 0 0 1 8 4a5 5 0 0 1-8-4m1 12h14"/>',
+        False,
+    ),
+    "clover": (
+        '<path d="M16.17 7.83L2 22m2.02-10a2.827 2.827 0 1 1 3.81-4.17A2.827 2.827 0 1 1 12 4.02a2.827 2.827 0 1 1 4.17 3.81A2.827 2.827 0 1 1 19.98 12a2.827 2.827 0 1 1-3.81 4.17A2.827 2.827 0 1 1 12 19.98a2.827 2.827 0 1 1-4.17-3.81A1 1 0 1 1 4 12m3.83-4.17l8.34 8.34"/>',
+        False,
+    ),
+    "tulip": (
+        '<path d="M3 13a9 9 0 0 0 9 9a9 9 0 0 0-9-9m9 9a9 9 0 0 0 9-9a9 9 0 0 0-9 9m6-19v5a6 6 0 0 1-6 6a6 6 0 0 1-6-6V3c.74 0 1.47.12 2.16.39c.55.23 1.04.57 1.45 1L12 2l2.39 2.39c.41-.43.9-.77 1.45-1A5.9 5.9 0 0 1 18 3"/>',
+        True,
+    ),
+    "mushroom": (
+        '<path d="M12 2a10 10 0 0 1 10 10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2A10 10 0 0 1 12 2m0 6a2 2 0 0 0 2-2a2 2 0 0 0-2-2a2 2 0 0 0-2 2a2 2 0 0 0 2 2m5 4a2 2 0 0 0 2-2a2 2 0 0 0-2-2a2 2 0 0 0-2 2a2 2 0 0 0 2 2M7 12a2 2 0 0 0 2-2a2 2 0 0 0-2-2a2 2 0 0 0-2 2a2 2 0 0 0 2 2m8 3l1.27 4.45l.08.55c0 1.1-.9 2-2 2h-4.7a2 2 0 0 1-2-2l.08-.55L9 15z"/>',
+        True,
+    ),
+    "poppy": (
+        '<path d="M18.5 12A3.5 3.5 0 0 0 22 8.5A6.5 6.5 0 0 0 15.5 2A3.5 3.5 0 0 0 12 5.5A3.5 3.5 0 0 0 8.5 2A6.5 6.5 0 0 0 2 8.5A3.5 3.5 0 0 0 5.5 12A3.5 3.5 0 0 0 2 15.5A6.5 6.5 0 0 0 8.5 22a3.5 3.5 0 0 0 3.5-3.5a3.5 3.5 0 0 0 3.5 3.5a6.5 6.5 0 0 0 6.5-6.5a3.5 3.5 0 0 0-3.5-3.5M12 16a4 4 0 0 1-4-4a4 4 0 0 1 4-4a4 4 0 0 1 4 4a4 4 0 0 1-4 4m2.5-4a2.5 2.5 0 0 1-2.5 2.5A2.5 2.5 0 0 1 9.5 12A2.5 2.5 0 0 1 12 9.5a2.5 2.5 0 0 1 2.5 2.5"/>',
+        True,
+    ),
 }
+
+
+def sprig_svg(
+    name: str,
+    color: str,
+    size: int = 20,
+    *,
+    stroke_width: float = 1.7,
+    rotate: float = 0,
+) -> str:
+    """渲染田园核手绘感花卉 / 叶片 / 蘑菇装饰 <img>（Data URI SVG）。"""
+    body, filled = _SPRIG_PATHS.get(name, _SPRIG_PATHS["leaf"])
+    if filled:
+        inner = f'<g fill="{color}">{body}</g>'
+    else:
+        inner = (
+            f'<g fill="none" stroke="{color}" stroke-linecap="round" '
+            f'stroke-linejoin="round" stroke-width="{stroke_width}">{body}</g>'
+        )
+    svg_markup = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
+        f'viewBox="0 0 24 24">{inner}</svg>'
+    )
+    b64 = base64.b64encode(svg_markup.encode("utf-8")).decode("ascii")
+    rotate_style = f"transform:rotate({rotate}deg);" if rotate else ""
+    return (
+        f'<img src="data:image/svg+xml;base64,{b64}" width="{size}" height="{size}" alt="" '
+        f'data-mo-sprig="{name}" style="display:block;width:{size}px;height:{size}px;'
+        f'flex-shrink:0;{rotate_style}"/>'
+    )
+
+
+def brand_flower_svg(size: int = 30) -> str:
+    """品牌四瓣花标（按用户提供的 logo 重绘为矢量，麦黄花蕊点缀）。"""
+    svg_markup = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
+        f'viewBox="0 0 48 48" data-brand-flower="1">'
+        '<g fill="#3e7c4f">'
+        '<ellipse cx="24" cy="12.5" rx="8" ry="11"/>'
+        '<ellipse cx="35.5" cy="24" rx="11" ry="8"/>'
+        '<ellipse cx="24" cy="35.5" rx="8" ry="11"/>'
+        '<ellipse cx="12.5" cy="24" rx="11" ry="8"/>'
+        "</g>"
+        '<circle cx="24" cy="24" r="4.2" fill="#f5d75f"/>'
+        "</svg>"
+    )
+    b64 = base64.b64encode(svg_markup.encode("utf-8")).decode("ascii")
+    return (
+        f'<img src="data:image/svg+xml;base64,{b64}" width="{size}" height="{size}" '
+        f'alt="MediaOrganizer-Pro" data-brand-flower="1" '
+        f'style="display:block;width:{size}px;height:{size}px;flex-shrink:0"/>'
+    )
+
+
+def clay_character_html() -> str:
+    """粘土质感趴姿云朵娃娃 + 不规则天空底斑（纯 SVG 手绘，用于页首右侧）。"""
+    svg_markup = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="132" viewBox="0 0 220 132">'
+        "<defs>"
+        '<linearGradient id="moClaySky" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#eef6fb"/><stop offset="1" stop-color="#ddeaf3"/>'
+        "</linearGradient>"
+        '<linearGradient id="moClayBody" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef4f9"/>'
+        "</linearGradient>"
+        '<radialGradient id="moClayCheek" cx="0.5" cy="0.5" r="0.5">'
+        '<stop offset="0" stop-color="#f6c3c3"/><stop offset="1" stop-color="#f6c3c3" stop-opacity="0"/>'
+        "</radialGradient>"
+        "</defs>"
+        # 不规则天空底斑（填满右侧空白）
+        '<path d="M12 76 C 2 48 30 18 78 14 C 130 9 188 24 200 56 C 208 82 178 108 124 112 C 72 116 22 102 12 76 Z" fill="url(#moClaySky)"/>'
+        '<ellipse cx="168" cy="38" rx="26" ry="10" fill="#ffffff" opacity="0.85"/>'
+        '<ellipse cx="186" cy="44" rx="16" ry="7" fill="#ffffff" opacity="0.7"/>'
+        '<ellipse cx="36" cy="34" rx="18" ry="7" fill="#ffffff" opacity="0.75"/>'
+        '<ellipse cx="102" cy="112" rx="66" ry="9" fill="#c9d9e6" opacity="0.45"/>'
+        # 趴姿云朵身体（横向云团）
+        '<g fill="url(#moClayBody)">'
+        '<circle cx="56" cy="92" r="21"/>'
+        '<circle cx="86" cy="80" r="27"/>'
+        '<circle cx="120" cy="84" r="25"/>'
+        '<circle cx="150" cy="94" r="19"/>'
+        '<rect x="52" y="86" width="102" height="24" rx="12"/>'
+        "</g>"
+        '<g fill="#dde9f1" opacity="0.55">'
+        '<ellipse cx="90" cy="104" rx="30" ry="7"/>'
+        '<ellipse cx="140" cy="104" rx="22" ry="6"/>'
+        "</g>"
+        # 小手臂扶着爱心
+        '<rect x="66" y="98" width="15" height="8" rx="4" fill="#ffffff"/>'
+        '<rect x="96" y="100" width="15" height="8" rx="4" fill="#ffffff"/>'
+        # 爱心
+        '<path d="M74 106 C 74 100 80 98 84 102 C 88 98 94 100 94 106 C 94 112 84 118 84 118 C 84 118 74 112 74 106 Z" fill="#ef8f8a"/>'
+        '<ellipse cx="79" cy="104" rx="3" ry="2" fill="#ffffff" opacity="0.5"/>'
+        # 闭眼 + 腮红 + 微笑（朝向左侧）
+        '<path d="M44 90 q4 4 8 0" stroke="#5f6b73" stroke-width="2" fill="none" stroke-linecap="round"/>'
+        '<path d="M62 90 q4 4 8 0" stroke="#5f6b73" stroke-width="2" fill="none" stroke-linecap="round"/>'
+        '<ellipse cx="42" cy="97" rx="4.5" ry="3" fill="url(#moClayCheek)"/>'
+        '<ellipse cx="72" cy="97" rx="4.5" ry="3" fill="url(#moClayCheek)"/>'
+        '<path d="M53 99 q4 3 8 0" stroke="#c98b84" stroke-width="1.8" fill="none" stroke-linecap="round"/>'
+        # 高光与小星点
+        '<ellipse cx="80" cy="66" rx="10" ry="5" fill="#ffffff" opacity="0.6" transform="rotate(-14 80 66)"/>'
+        '<circle cx="176" cy="70" r="2" fill="#f5d75f"/>'
+        '<circle cx="30" cy="60" r="2" fill="#ffffff" opacity="0.9"/>'
+        "</svg>"
+    )
+    b64 = base64.b64encode(svg_markup.encode("utf-8")).decode("ascii")
+    return (
+        f'<img src="data:image/svg+xml;base64,{b64}" alt="" data-mo-clay="1" '
+        f'style="display:block;width:220px;height:132px;flex-shrink:0"/>'
+    )
+
 
 _ICON_PATHS: dict[str, str] = {
     "logo": (
@@ -200,6 +304,19 @@ def inject_key_css(css_rules: str) -> None:
     st.html(f"<style>{css_rules}</style>")
 
 
+def panel_card_css(container_keys: list[str]) -> str:
+    """为页面的功能区使用与扫描页一致的卡片表面。"""
+    selectors = ", ".join(f".st-key-{key}" for key in container_keys)
+    return f"""
+        {selectors} {{
+            background: {CARD_BG} !important;
+            border: 1px solid {CARD_BORDER} !important;
+            border-radius: {RADIUS_CARD} !important;
+            box-shadow: {SHADOW_CARD};
+        }}
+    """
+
+
 def soft_secondary_buttons_css(container_keys: list[str]) -> str:
     """将指定容器内的次要按钮、下载按钮与 popover 触发器样式化为薄荷绿全圆角胶囊按键。"""
     btn_sel = ", ".join(
@@ -218,25 +335,20 @@ def soft_secondary_buttons_css(container_keys: list[str]) -> str:
     )
     return (
         f"{btn_sel} {{\n"
-        f"    background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(246, 251, 251, 0.72) 100%) !important;\n"
-        f"    backdrop-filter: blur(12px) saturate(150%);\n"
-        f"    -webkit-backdrop-filter: blur(12px) saturate(150%);\n"
-        f"    border-top: 1px solid rgba(255, 255, 255, 1) !important;\n"
-        f"    border-left: 1px solid rgba(255, 255, 255, 0.92) !important;\n"
-        f"    border-right: 1px solid rgba(176, 212, 204, 0.50) !important;\n"
-        f"    border-bottom: 1px solid rgba(162, 202, 192, 0.56) !important;\n"
+        f"    background: {CARD_BG} !important;\n"
+        f"    border: 1px solid {CARD_BORDER} !important;\n"
         f"    color: {TEXT_PRIMARY} !important;\n"
-        f"    border-radius: 999px !important;\n"
+        f"    border-radius: 8px !important;\n"
         f"    font-size: 13.5px !important;\n"
         f"    font-weight: 600 !important;\n"
-        f"    box-shadow: 0 3px 10px -2px rgba(15, 62, 56, 0.08), inset 0 1px 0 rgba(255, 255, 255, 1) !important;\n"
-        f"    transition: background 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;\n"
+        f"    box-shadow: none !important;\n"
+        f"    transition: background 0.16s ease, border-color 0.16s ease;\n"
         f"}}\n"
         f"{hover_sel} {{\n"
-        f"    background: linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(235, 248, 242, 0.88) 100%) !important;\n"
-        f"    border-color: rgba(21, 143, 73, 0.30) !important;\n"
+        f"    background: {SURFACE_HOVER} !important;\n"
+        f"    border-color: rgba(29, 107, 79, 0.35) !important;\n"
         f"    color: {PRIMARY_HOVER} !important;\n"
-        f"    box-shadow: 0 5px 14px -2px rgba(15, 62, 56, 0.12), inset 0 1px 0 rgba(255, 255, 255, 1) !important;\n"
+        f"    box-shadow: none !important;\n"
         f"}}\n"
     )
 
@@ -255,7 +367,7 @@ def soft_expander_css(container_keys: list[str]) -> str:
         f"{summary_sel} {{\n"
         f"    border: none !important;\n"
         f"    background: transparent !important;\n"
-        f"    border-radius: 999px !important;\n"
+        f"    border-radius: 8px !important;\n"
         f"    padding-left: 10px !important;\n"
         f"    padding-right: 10px !important;\n"
         f"    color: {TEXT_SECONDARY} !important;\n"
@@ -270,8 +382,7 @@ def soft_expander_css(container_keys: list[str]) -> str:
 
 
 def _inject_brand_atmosphere() -> None:
-    """注入翡翠极光流光画布、高透磨砂玻璃侧栏（配底部松林花海）以及全站果冻绿主按钮材质。"""
-    scenery_url = static_asset_url("sidebar_scenery.png")
+    """注入克制的全局布局：纸感底色、细线侧边栏、深绿主按钮与底部风景点缀。"""
     inject_key_css(
         f"""
         [data-testid="stHeader"] {{
@@ -281,6 +392,7 @@ def _inject_brand_atmosphere() -> None:
             overflow-x: hidden !important;
         }}
         [data-testid="stMainBlockContainer"] {{
+            padding-top: 4.5rem !important;
             padding-left: 1.65rem !important;
             padding-right: 1.65rem !important;
             width: 100% !important;
@@ -288,48 +400,20 @@ def _inject_brand_atmosphere() -> None:
             box-sizing: border-box !important;
             overflow-x: hidden !important;
         }}
-        @media (max-width: 1260px) {{
-            .mo-hero-scan {{ display: none !important; }}
-        }}
-        @media (max-width: 980px) {{
-            .mo-hero-bubble {{ display: none !important; }}
-        }}
         [data-testid="stMainBlockContainer"] > div > [data-testid="stVerticalBlock"] {{
-            gap: 0.65rem !important;
+            gap: 0.5rem !important;
         }}
-        [data-testid="stAppViewContainer"] {{
-            background:
-                radial-gradient(ellipse 48% 26% at 56% 0%, rgba(146, 232, 190, 0.54) 0%, rgba(204, 244, 224, 0.28) 48%, transparent 74%),
-                radial-gradient(ellipse 38% 28% at 10% 10%, rgba(220, 252, 234, 0.68) 0%, transparent 66%),
-                radial-gradient(ellipse 46% 36% at 86% 42%, rgba(178, 242, 208, 0.38) 0%, transparent 68%),
-                radial-gradient(ellipse 48% 38% at 22% 72%, rgba(196, 246, 220, 0.40) 0%, transparent 70%),
-                radial-gradient(ellipse 42% 32% at 72% 86%, rgba(182, 242, 212, 0.36) 0%, transparent 68%),
-                linear-gradient(165deg, #EEF9F4 0%, #E5F5ED 46%, #F0FAF5 100%) !important;
+        @media (max-width: 900px) {{
+            .mo-hero-garden {{ display: none !important; }}
         }}
         [data-testid="stSidebar"] {{
             position: relative !important;
-            background: linear-gradient(180deg, #F1FAF5 0%, #EEF9F2 65%, #E6F5EC 100%) !important;
-            border-right: 1px solid rgba(255, 255, 255, 0.90) !important;
-            box-shadow: 2px 0 18px rgba(18, 68, 48, 0.04) !important;
-        }}
-        [data-testid="stSidebar"]::after {{
-            content: "" !important;
-            position: absolute !important;
-            left: 0 !important;
-            right: 0 !important;
-            bottom: 0 !important;
-            height: 196px !important;
-            background: url("{scenery_url}") bottom center / 100% auto no-repeat !important;
-            -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 36%, #000 72%, #000 100%) !important;
-            mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 36%, #000 72%, #000 100%) !important;
-            pointer-events: none !important;
-            z-index: 0 !important;
+            border-right: 1px solid {CARD_BORDER} !important;
         }}
         [data-testid="stSidebar"] > div:first-child {{
             position: relative !important;
             z-index: 1 !important;
-            background: transparent !important;
-            padding-bottom: 132px !important;
+            padding-bottom: 24px !important;
         }}
         [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{
             gap: 0.28rem !important;
@@ -337,20 +421,20 @@ def _inject_brand_atmosphere() -> None:
         button[kind="primary"],
         button[kind="primaryFormSubmit"],
         button[data-testid="stBaseButton-primary"] {{
-            background: {JELLY_GRADIENT} !important;
-            border: 1px solid rgba(255, 255, 255, 0.26) !important;
-            border-radius: 999px !important;
+            background: {PRIMARY} !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            border-radius: 8px !important;
             color: #FFFFFF !important;
             font-size: 14px !important;
             font-weight: 700 !important;
             box-shadow: {JELLY_SHADOW} !important;
-            transition: filter 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease !important;
+            transition: background 0.16s ease, box-shadow 0.16s ease !important;
         }}
         button[kind="primary"]:hover,
         button[kind="primaryFormSubmit"]:hover,
         button[data-testid="stBaseButton-primary"]:hover {{
-            background: {JELLY_GRADIENT_HOVER} !important;
-            box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.48), 0 8px 20px -3px rgba(22, 163, 74, 0.48) !important;
+            background: {PRIMARY_HOVER} !important;
+            box-shadow: none !important;
         }}
         button[kind="primary"] *,
         button[kind="primaryFormSubmit"] *,
@@ -390,17 +474,17 @@ def _nav_item(
         inject_key_css(
             f"""
             .st-key-{wrapper_key} a {{
-                background: {JELLY_GRADIENT} !important;
+                background: {PRIMARY} !important;
                 color: #FFFFFF !important;
-                border-top: 1px solid rgba(255, 255, 255, 0.35) !important;
-                border-bottom: 1px solid rgba(10, 82, 40, 0.25) !important;
-                border-radius: 999px !important;
+                border: 1px solid rgba(255, 255, 255, 0.12) !important;
+                border-radius: 8px !important;
                 padding: 6px 14px !important;
                 min-height: 36px !important;
                 box-shadow: {JELLY_SHADOW} !important;
             }}
             .st-key-{wrapper_key} a:hover {{
-                background: {JELLY_GRADIENT_HOVER} !important;
+                background: {PRIMARY_HOVER} !important;
+                box-shadow: none !important;
             }}
             .st-key-{wrapper_key} a *,
             .st-key-{wrapper_key} a span,
@@ -415,38 +499,20 @@ def _nav_item(
             """
         )
     else:
-        base_bg = (
-            "linear-gradient(135deg, rgba(255, 255, 255, 0.74) 0%, rgba(246, 251, 251, 0.46) 100%)"
-            if pill_card
-            else "transparent"
-        )
-        base_shadow = (
-            "0 3px 10px -2px rgba(15, 62, 56, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96)"
-            if pill_card
-            else "none"
-        )
-        base_border = (
-            "1px solid rgba(255, 255, 255, 0.90)"
-            if pill_card
-            else "1px solid transparent"
-        )
+        base_bg = CARD_BG if pill_card else "transparent"
+        base_border = f"1px solid {CARD_BORDER}" if pill_card else "1px solid transparent"
         inject_key_css(
             f"""
             .st-key-{wrapper_key} a {{
                 background: {base_bg} !important;
-                backdrop-filter: {"blur(12px)" if pill_card else "none"};
-                -webkit-backdrop-filter: {"blur(12px)" if pill_card else "none"};
                 border: {base_border} !important;
-                border-radius: 999px !important;
+                border-radius: 8px !important;
                 padding: 5px 14px !important;
                 min-height: 34px !important;
                 color: {TEXT_PRIMARY} !important;
-                box-shadow: {base_shadow} !important;
-                transition: background 0.16s ease, box-shadow 0.16s ease;
             }}
             .st-key-{wrapper_key} a:hover {{
-                background: rgba(255, 255, 255, 0.72) !important;
-                box-shadow: 0 3px 10px rgba(15, 62, 56, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+                background: {SURFACE_HOVER} !important;
             }}
             .st-key-{wrapper_key} a p {{
                 font-size: 14.5px !important;
@@ -510,18 +576,19 @@ def _sidebar_readonly_item(
     safe_label = html.escape(label)
     safe_note = html.escape(note)
     icon_img = svg_icon_img(icon_name, TEXT_SECONDARY, size=17, stroke_width=1.8)
-    badge_bg = HIGHLIGHT_BG if accent else "rgba(255,255,255,0.72)"
+    badge_bg = HIGHLIGHT_BG if accent else CARD_BG
     badge_fg = PRIMARY_HOVER if accent else TEXT_SECONDARY
     st.html(
         f'<div style="display:flex;align-items:center;justify-content:space-between;'
-        f'gap:8px;padding:4px 14px;border-radius:999px;color:{TEXT_SECONDARY};font-size:13.5px;'
+        f'gap:8px;padding:4px 14px;border-radius:8px;color:{TEXT_SECONDARY};font-size:13.5px;'
         f'font-weight:500;cursor:default;user-select:none">'
         f'<span style="display:inline-flex;align-items:center;gap:9px;min-width:0">'
         f'<span style="display:inline-flex;align-items:center;opacity:.75">{icon_img}</span>'
         f'<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{safe_label}</span>'
         f'</span>'
-        f'<span style="font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;'
-        f'background:{badge_bg};color:{badge_fg};white-space:nowrap;flex-shrink:0">{safe_note}</span>'
+        f'<span style="font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:8px;'
+        f'border:1px solid {CARD_BORDER};background:{badge_bg};color:{badge_fg};'
+        f'white-space:nowrap;flex-shrink:0">{safe_note}</span>'
         f'</div>'
     )
 
@@ -589,7 +656,7 @@ def _sidebar_system_settings(threshold_val: int) -> None:
         .st-key-mo_sys_settings {{
             margin: 10px 4px 0 !important;
             padding: 10px 2px 2px !important;
-            border-top: 1px solid rgba(15, 45, 42, 0.08) !important;
+            border-top: 1px solid rgba(82, 62, 46, 0.08) !important;
         }}
         .st-key-mo_sys_settings [data-testid="stVerticalBlock"] {{
             gap: 0.14rem !important;
@@ -598,11 +665,11 @@ def _sidebar_system_settings(threshold_val: int) -> None:
         .st-key-mo_sys_settings button {{
             background: transparent !important;
             border: 1px solid transparent !important;
-            border-radius: 10px !important;
+            border-radius: 8px !important;
             padding: 5px 10px !important;
             min-height: 34px !important;
             justify-content: flex-start !important;
-            color: #1D352E !important;
+            color: {TEXT_PRIMARY} !important;
             font-size: 14.5px !important;
             font-weight: 500 !important;
             box-shadow: none !important;
@@ -610,7 +677,7 @@ def _sidebar_system_settings(threshold_val: int) -> None:
         }}
         .st-key-mo_sys_settings [data-testid="stPopover"] > button:hover,
         .st-key-mo_sys_settings button:hover {{
-            background: rgba(22, 163, 74, 0.10) !important;
+            background: rgba(90, 143, 90, 0.10) !important;
             color: {PRIMARY_HOVER} !important;
         }}
         .st-key-mo_sys_settings [data-testid="stPopover"] > button p {{
@@ -620,7 +687,7 @@ def _sidebar_system_settings(threshold_val: int) -> None:
         }}
         .st-key-mo_sys_settings [data-testid="stPopover"] > button [data-testid="stIconMaterial"] {{
             font-size: 18px !important;
-            color: #2C423D !important;
+            color: {TEXT_PRIMARY} !important;
         }}
         .st-key-mo_sys_settings [data-testid="stPopover"] > button svg {{
             opacity: 0.35 !important;
@@ -631,7 +698,7 @@ def _sidebar_system_settings(threshold_val: int) -> None:
 
     with st.container(key="mo_sys_settings"):
         st.html(
-            '<div style="font-size:12px;font-weight:600;color:#526C65;'
+            '<div style="font-size:12px;font-weight:600;color:#6f675a;'
             'padding:0 10px 4px;letter-spacing:0.02em;user-select:none">系统设置</div>'
         )
 
@@ -682,28 +749,27 @@ def _sidebar_system_settings(threshold_val: int) -> None:
                 f'面向个人与摄影整理的本地媒体智能工作台，覆盖目录扫描、重复与相似检测、照片分组、本地 AI 合成与选片导出全流程。'
                 f'</div>'
                 f'<div style="font-size:12px;color:{PRIMARY_HOVER};background:{HIGHLIGHT_BG};'
-                f'padding:8px 10px;border-radius:10px;line-height:1.5">'
+                f'padding:8px 10px;border-radius:8px;line-height:1.5">'
                 f'<b>隐私与文件操作</b>：媒体扫描、查重与评分在本地运行。可选在线 AI 的数据范围见合成页。移动或复制须在安全整理页确认。'
                 f'</div>'
             )
 
 
 def render_sidebar_nav(active_page: str = "") -> None:
-    """渲染标杆级松林花海侧边栏（保留原生 st.page_link 与多页路由）。"""
+    """渲染克制纸感侧边栏（保留原生 st.page_link 与多页路由）。"""
     threshold_val = st.session_state.get("dedup_threshold", 15)
-    logo_url = static_asset_url("app_logo.png")
+    brand_flower = brand_flower_svg(30)
 
     with st.sidebar:
         st.html(
-            f'<div style="display:flex;align-items:center;gap:11px;padding:2px 6px 12px;'
+            f'<div style="display:flex;align-items:center;gap:9px;padding:2px 6px 12px;'
             f'margin-bottom:4px">'
-            f'<img src="{logo_url}" alt="MediaOrganizer-Pro" '
-            f'style="width:44px;height:44px;object-fit:contain;flex-shrink:0;'
-            f'filter:drop-shadow(0 4px 10px rgba(14,112,56,0.22))"/>'
+            f'{brand_flower}'
             f'<div style="min-width:0">'
-            f'<div style="font-size:16px;font-weight:800;color:{TEXT_PRIMARY};'
-            f'line-height:1.2;letter-spacing:-0.3px">MediaOrganizer-Pro</div>'
-            f'<div style="font-size:12px;color:{TEXT_SECONDARY};margin-top:1px">专业媒体整理与管理工具</div>'
+            f'<div style="font-size:15.5px;font-weight:600;color:#2f5d3a;'
+            f'line-height:1.25;letter-spacing:0.01em">MediaOrganizer-Pro</div>'
+            f'<div style="font-size:11.5px;color:{TEXT_SECONDARY};margin-top:1px;'
+            f'letter-spacing:0.06em">本地照片与视频整理</div>'
             f'</div></div>'
         )
 
@@ -736,7 +802,7 @@ def apply_workbench_chrome(
     layout: str = "wide",
     active_page: str = "",
 ) -> None:
-    """设置页面基础配置、流光材质与统一松林花海侧边栏。"""
+    """设置页面基础配置与统一克制风格侧边栏。"""
     logo_file = Path(__file__).resolve().parent.parent / "static" / "assets" / "app_logo.png"
     resolved_icon = str(logo_file) if logo_file.is_file() else page_icon
     st.set_page_config(page_title=page_title, page_icon=resolved_icon, layout=layout)
@@ -749,64 +815,28 @@ def render_hero_banner(
     subtitle: str = "",
     *,
     icon: str = "layers",
-    mascot_message: str = "我正在帮你整理本地照片与视频，让相册更清爽、更有序！💚",
+    mascot_message: str = "选择你需要的整理功能，从本机照片开始。",
     show_scan_graphic: bool = True,
 ) -> None:
-    """全站通用无框连贯顶部 Hero 氛围区：直接融于翡翠极光顶栏 + 34px 大标题 + 悬浮 3D 玻璃相框 + 透明底小助手与磨砂气泡。"""
+    """全站统一页首：原图标章 + 大标题 + 右侧云朵娃娃（扣图版 / 趴姿粘土版）。"""
+    del mascot_message, show_scan_graphic
     safe_title = html.escape(title)
     safe_subtitle = html.escape(subtitle)
-    safe_msg = html.escape(mascot_message)
-    title_icon = svg_icon_img(icon, PRIMARY, size=36, stroke_width=2.2)
-    hero_scan_url = static_asset_url("hero_scan.png")
-    mascot_url = static_asset_url("mascot.png")
-
-    scan_html = (
-        f'<img class="mo-hero-scan" src="{hero_scan_url}" alt="" '
-        f'style="height:clamp(96px, 9.5vw, 136px);max-width:190px;width:auto;object-fit:contain;'
-        f'flex-shrink:1;filter:drop-shadow(0 12px 22px rgba(22,163,74,0.18));margin:-6px 2px -10px 0"/>'
-        if show_scan_graphic
-        else ""
-    )
-
+    title_icon = svg_icon_img(icon, PRIMARY, size=18, stroke_width=2.0)
     st.html(
-        f'<div class="mo-hero-banner" style="position:relative;overflow:hidden;max-width:100%;'
-        f'box-sizing:border-box;background:transparent;'
-        f'padding:6px 168px 8px 6px;margin:-4px 0 6px;min-height:142px;'
-        f'display:flex;align-items:center;justify-content:space-between;gap:12px">'
-        # 柔和顶部冰青极光辉晕（精准贴合标杆图清透浅青）
-        f'<div style="position:absolute;inset:-24px -18px -22px -18px;pointer-events:none;z-index:0;'
-        f'background:radial-gradient(ellipse 42% 85% at 58% 42%, rgba(167,232,212,0.34) 0%, rgba(212,238,230,0.16) 54%, transparent 76%),'
-        f'radial-gradient(ellipse 26% 75% at 88% 48%, rgba(255,255,255,0.45) 0%, transparent 70%)"></div>'
-        # 左侧标题与副标题（去白底方块，直接清爽大图标 + 自适应大字）
-        f'<div style="min-width:0;flex:1 1 260px;position:relative;z-index:2">'
-        f'<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;min-width:0">'
-        f'<span style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;'
-        f'filter:drop-shadow(0 4px 10px rgba(22,163,74,0.22))">{title_icon}</span>'
-        f'<div style="font-size:clamp(24px, 2.2vw, 32px);font-weight:800;letter-spacing:-0.6px;line-height:1.15;'
-        f'color:{TEXT_PRIMARY};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{safe_title}</div>'
+        f'<div class="mo-hero-banner" style="display:flex;align-items:flex-end;'
+        f'justify-content:space-between;gap:14px;padding:0 2px;margin:0 0 2px">'
+        f'<div style="min-width:0;flex:1 1 auto;padding-bottom:2px">'
+        f'<div style="display:flex;align-items:center;gap:10px">'
+        f'<span style="display:inline-flex;align-items:center;justify-content:center;'
+        f'width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:{HIGHLIGHT_BG}">'
+        f'{title_icon}</span>'
+        f'<h1 style="margin:0;padding:0;font-size:26px;font-weight:600;letter-spacing:0.01em;'
+        f'line-height:1.2;color:{TEXT_PRIMARY}">{safe_title}</h1>'
         f'</div>'
-        f'<div style="font-size:14px;color:{TEXT_SECONDARY};line-height:1.55;max-width:480px">'
-        f'{safe_subtitle}</div>'
+        f'<p style="margin:4px 0 0;font-size:13.5px;line-height:1.5;color:{TEXT_SECONDARY};'
+        f'max-width:640px">{safe_subtitle}</p>'
         f'</div>'
-        # 中右：悬浮 3D 玻璃相框 + 高透磨砂玻璃气泡
-        f'<div style="display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;position:relative;z-index:2">'
-        f'{scan_html}'
-        f'<div class="mo-hero-bubble" style="max-width:220px;min-width:160px;'
-        f'background:linear-gradient(135deg, rgba(255,255,255,0.82) 0%, rgba(255,255,255,0.48) 52%, rgba(255,255,255,0.68) 100%);'
-        f'backdrop-filter:blur(18px) saturate(165%);-webkit-backdrop-filter:blur(18px) saturate(165%);'
-        f'{GLASS_RIM_INLINE}'
-        f'border-radius:20px 20px 6px 20px;padding:10px 14px;'
-        f'box-shadow:0 8px 24px -4px rgba(15,62,58,0.10), inset 0 1.5px 0 rgba(255,255,255,0.96);'
-        f'font-size:12.5px;font-weight:500;color:{TEXT_PRIMARY};line-height:1.5">'
-        f'{safe_msg}</div>'
-        f'</div>'
-        # 最右侧：纯透明底小助手贴底自然融入（底部柔和渐隐去平切边）
-        f'<img src="{mascot_url}" alt="智能整理小助手" '
-        f'style="position:absolute;right:0;bottom:-10px;height:152px;width:auto;'
-        f'object-fit:contain;pointer-events:none;z-index:3;'
-        f'-webkit-mask-image:linear-gradient(to bottom, #000 84%, transparent 100%);'
-        f'mask-image:linear-gradient(to bottom, #000 84%, transparent 100%);'
-        f'filter:drop-shadow(0 8px 18px rgba(16,110,68,0.14))"/>'
         f'</div>'
     )
 
@@ -819,19 +849,8 @@ def page_header(
     icon: str = "layers",
     mascot_message: str = "",
 ) -> None:
-    """兼容原有签名的页面顶部标题，默认渲染全站 Hero 氛围横幅。"""
+    """兼容原有签名的页面顶部标题，默认渲染全站页首横幅。"""
     del eyebrow
-    default_msgs = {
-        "媒体库概览": "从本地扫描开始。查重和选片可直接在本机完成。💚",
-        "本地媒体扫描": "选好本地文件夹后，我会帮你极速建立照片与视频索引，绝不改动原文件！💚",
-        "重复检测": "我正在帮你识别重复和相似的媒体，让相册更清爽、更有序！💚",
-        "媒体浏览与照片组": "可以把相似照片一键转成照片组，方便后续 AI 合成与智能选片哦！💚",
-        "本地 AI 合成": "挑一组同场景照片，先看本地合成预览，满意后再正式入库保存版本！💚",
-        "作品与选片": "结合清晰度与曝光评分帮你挑出最佳照片，选片和版本对照都一目了然！💚",
-    }
-    msg = mascot_message or default_msgs.get(
-        title, "我正在帮你智能整理本地相册，让每张好照片都更容易被找到！💚"
-    )
     icon_by_title = {
         "媒体库概览": "image",
         "本地媒体扫描": "folder",
@@ -845,31 +864,21 @@ def page_header(
         title=title,
         subtitle=subtitle,
         icon=chosen_icon,
-        mascot_message=msg,
     )
 
 
 def render_workflow_stepper(active_step: int = 1) -> None:
-    """顶部 5 步纯白通栏胶囊流程条（当前步果冻绿，已完成步翠绿对勾）。"""
+    """顶部六步流程条（当前步深绿，已完成步绿底对勾）。"""
     items_html: list[str] = []
     done_check_img = svg_icon_img("check_sm", "#FFFFFF", size=12, stroke_width=3.0)
     active_icon_img = svg_icon_img("scan_box", "#FFFFFF", size=15, stroke_width=2.2)
 
     for index, (step_no, label) in enumerate(WORKFLOW_STEPS):
         safe_label = html.escape(label)
-        if step_no < active_step:
-            pill = (
-                f'<div style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap">'
-                f'<span style="width:20px;height:20px;border-radius:50%;background:{PRIMARY};'
-                f'display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;'
-                f'box-shadow:0 2px 6px rgba(22,163,74,0.28)">{done_check_img}</span>'
-                f'<span style="font-size:13.5px;font-weight:600;color:{TEXT_PRIMARY}">'
-                f'{step_no}. {safe_label}</span></div>'
-            )
-        elif step_no == active_step:
+        if step_no == active_step:
             pill = (
                 f'<div style="background:{JELLY_GRADIENT};color:#FFFFFF;padding:7px 16px;'
-                f'border-radius:999px;font-size:13.5px;font-weight:700;white-space:nowrap;'
+                f'border-radius:8px;font-size:13.5px;font-weight:700;white-space:nowrap;'
                 f'display:inline-flex;align-items:center;gap:6px;'
                 f'box-shadow:{JELLY_SHADOW}">'
                 f'{active_icon_img}<span>{step_no}. {safe_label}</span></div>'
@@ -882,16 +891,17 @@ def render_workflow_stepper(active_step: int = 1) -> None:
             )
         items_html.append(pill)
         if index < len(WORKFLOW_STEPS) - 1:
-            line_color = "rgba(22, 163, 74, 0.45)" if step_no < active_step else "rgba(15, 41, 30, 0.10)"
+            line_color = (
+                DIVIDER_HAIRLINE
+            )
             items_html.append(
                 f'<div style="flex:1;height:2px;background:{line_color};min-width:10px;border-radius:2px"></div>'
             )
 
     st.html(
         f'<div translate="no" style="background:{CARD_BG};'
-        f'backdrop-filter:{GLASS_BLUR};-webkit-backdrop-filter:{GLASS_BLUR};'
         f'{GLASS_RIM_INLINE}'
-        f'border-radius:999px;box-shadow:{SHADOW_CARD};padding:8px 16px;'
+        f'border-radius:10px;box-shadow:{SHADOW_CARD};padding:6px 16px;'
         f'margin-bottom:2px;display:flex;align-items:center;justify-content:space-between;'
         f'gap:8px;max-width:100%;box-sizing:border-box;overflow-x:auto;position:relative;z-index:2">{"".join(items_html)}</div>'
     )
@@ -904,14 +914,14 @@ def _format_kpi_value_html(value: str) -> str:
     if len(parts) == 2 and parts[1] in ("项", "组", "张", "B", "KB", "MB", "GB", "TB"):
         num_part, unit_part = html.escape(parts[0]), html.escape(parts[1])
         return (
-            f'<span style="font-size:34px;font-weight:800;color:{TEXT_PRIMARY};'
-            f'letter-spacing:-0.8px;line-height:1.1;font-variant-numeric:tabular-nums">{num_part}</span>'
-            f'<span style="font-size:16px;font-weight:700;color:{TEXT_PRIMARY};margin-left:5px">'
+            f'<span style="font-size:28px;font-weight:700;color:{TEXT_PRIMARY};'
+            f'letter-spacing:-0.5px;line-height:1.1;font-variant-numeric:tabular-nums">{num_part}</span>'
+            f'<span style="font-size:15px;font-weight:700;color:{TEXT_PRIMARY};margin-left:4px">'
             f'{unit_part}</span>'
         )
     return (
-        f'<span style="font-size:34px;font-weight:800;color:{TEXT_PRIMARY};'
-        f'letter-spacing:-0.8px;line-height:1.1;font-variant-numeric:tabular-nums">'
+        f'<span style="font-size:28px;font-weight:700;color:{TEXT_PRIMARY};'
+        f'letter-spacing:-0.5px;line-height:1.1;font-variant-numeric:tabular-nums">'
         f'{html.escape(text)}</span>'
     )
 
@@ -924,18 +934,9 @@ def kpi_card(
     subtext: str = "",
     asset: str = "",
 ) -> None:
-    """渲染带右侧 3D 玻璃高清图的 KPI 指标卡（34px tabular-nums 大数字）。"""
-    tones = {
-        "green": PRIMARY,
-        "mint": PRIMARY,
-        "slate": "#0EA5E9",
-        "blue": "#0EA5E9",
-        "amber": "#D97706",
-        "purple": "#7C3AED",
-        "sage": PRIMARY_HOVER,
-    }
-    fg = tones.get(tone, PRIMARY)
-    small_icon = svg_icon_img(icon, fg, size=18, stroke_width=2.1)
+    """渲染扁平白卡 KPI：小标签 + 大数字 + 淡绿图标章（asset 参数保留兼容但不再渲染 3D 图片）。"""
+    del tone, asset
+    icon_markup = svg_icon_img(icon, PRIMARY, size=18, stroke_width=2.0)
     safe_label = html.escape(str(label))
     val_html = _format_kpi_value_html(value)
     sub_html = (
@@ -944,34 +945,27 @@ def kpi_card(
         if subtext
         else ""
     )
-    asset_file = asset or _KPI_ASSET_BY_ICON.get(icon, "kpi_scan.png")
-    asset_url = static_asset_url(asset_file)
-
     st.html(
         f'<div style="background:{CARD_BG};'
-        f'backdrop-filter:{GLASS_BLUR};-webkit-backdrop-filter:{GLASS_BLUR};'
         f'{GLASS_RIM_INLINE}'
-        f'border-radius:{RADIUS_CARD};box-shadow:{SHADOW_CARD};padding:15px 17px;'
-        f'height:100%;display:flex;flex-direction:column;justify-content:space-between">'
-        f'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'
-        f'<div style="min-width:0;flex:1">'
-        f'<div style="display:flex;align-items:center;gap:7px;margin-bottom:6px">'
-        f'{small_icon}'
-        f'<span style="font-size:14px;font-weight:600;color:{TEXT_PRIMARY};white-space:nowrap">'
+        f'border-radius:{RADIUS_CARD};box-shadow:{SHADOW_CARD};padding:14px 16px;'
+        f'height:100%;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box">'
+        f'<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">'
+        f'<span style="font-size:13px;font-weight:600;color:{TEXT_SECONDARY};white-space:nowrap;'
+        f'overflow:hidden;text-overflow:ellipsis;padding-top:8px">'
         f'{safe_label}</span>'
+        f'<span style="display:inline-flex;align-items:center;justify-content:center;'
+        f'width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:{HIGHLIGHT_BG}">'
+        f'{icon_markup}</span>'
         f'</div>'
-        f'<div style="display:flex;align-items:baseline;flex-wrap:nowrap">{val_html}</div>'
-        f'</div>'
-        f'<img src="{asset_url}" alt="" style="width:66px;height:66px;object-fit:contain;'
-        f'flex-shrink:0;pointer-events:none"/>'
-        f'</div>'
+        f'<div style="display:flex;align-items:baseline;flex-wrap:nowrap;margin-top:2px">{val_html}</div>'
         f'{sub_html}'
         f'</div>'
     )
 
 
 def render_kpi_row(items: list[dict[str, str]]) -> None:
-    """渲染 4 列等宽 3D 玻璃 KPI 指标卡行。"""
+    """渲染等宽扁平 KPI 指标卡行。"""
     if not items:
         return
     cols = st.columns(len(items), gap="small")
@@ -990,13 +984,13 @@ def render_kpi_row(items: list[dict[str, str]]) -> None:
 def semantic_badge_html(text: str, tone: str = "best") -> str:
     """生成无边框柔和色块语义徽章 HTML。"""
     tones = {
-        "best": ("#DCFCE7", "#15803D"),
-        "green": ("#DCFCE7", "#15803D"),
-        "phash": ("#FEF3C7", "#B45309"),
-        "amber": ("#FEF3C7", "#B45309"),
-        "sha256": ("#E0F2FE", "#0369A1"),
-        "slate": ("#E0F2FE", "#0369A1"),
-        "blue": ("#E0F2FE", "#0369A1"),
+        "best": ("#E3F0E8", "#15563E"),
+        "green": ("#E3F0E8", "#15563E"),
+        "phash": ("#FBF0E3", "#8A5A2B"),
+        "amber": ("#FBF0E3", "#8A5A2B"),
+        "sha256": ("#E8F0F6", "#2F5A78"),
+        "slate": ("#E8F0F6", "#2F5A78"),
+        "blue": ("#E8F0F6", "#2F5A78"),
         "purple": ("#F3E8FF", "#6D28D9"),
         "neutral": (SURFACE_SUBTLE, TEXT_SECONDARY),
     }
@@ -1004,7 +998,7 @@ def semantic_badge_html(text: str, tone: str = "best") -> str:
     safe_text = html.escape(str(text))
     return (
         f'<span style="display:inline-flex;align-items:center;padding:3px 11px;'
-        f'border-radius:999px;font-size:12.5px;font-weight:600;background:{bg};'
+        f'border-radius:8px;font-size:12.5px;font-weight:600;background:{bg};'
         f'color:{fg};border:none;white-space:nowrap;line-height:1.35">'
         f'{safe_text}</span>'
     )
@@ -1032,16 +1026,16 @@ def section_label(text: str, hint: str = "") -> None:
 
 
 def hero_banner(kicker: str, title: str, description: str, action_hint: str = "") -> None:
-    """兼容旧版调用的柔和薄荷绿渐变声明卡片。"""
+    """兼容旧版调用的声明卡片。"""
     hint_html = (
         f'<div style="font-size:12.5px;color:{PRIMARY_HOVER};margin-top:10px;'
-        f'background:rgba(255,255,255,0.88);border-radius:999px;'
+        f'background:{HIGHLIGHT_BG};border-radius:8px;'
         f'display:inline-block;padding:5px 14px;font-weight:600">{html.escape(action_hint)}</div>'
         if action_hint
         else ""
     )
     st.html(
-        f'<div style="background:linear-gradient(108deg,#ECFDF3,#F4FCF7 58%,#DCFCE7);'
+        f'<div style="background:{CARD_BG};'
         f'border:1px solid {CARD_BORDER};border-radius:{RADIUS_CARD};box-shadow:{SHADOW_CARD};'
         f'padding:18px 22px;margin-bottom:14px">'
         f'<div style="font-size:12px;font-weight:700;letter-spacing:1px;color:{PRIMARY};'
@@ -1059,7 +1053,7 @@ def empty_state_card(title: str, description: str) -> None:
     st.html(
         f'<div style="text-align:center;padding:30px 18px;background:{SURFACE_PANEL};'
         f'border:none;border-radius:{RADIUS_CARD};margin:8px 0">'
-        f'<div style="width:46px;height:46px;border-radius:14px;background:{HIGHLIGHT_BG};'
+        f'<div style="width:46px;height:46px;border-radius:10px;background:{HIGHLIGHT_BG};'
         f'display:inline-flex;align-items:center;justify-content:center;'
         f'margin-bottom:10px">{icon_img}</div>'
         f'<div style="font-size:15.5px;font-weight:700;color:{TEXT_PRIMARY};margin-bottom:5px">'
@@ -1075,7 +1069,7 @@ def render_group_table_header() -> None:
         f'<div style="display:grid;grid-template-columns:36px 144px minmax(170px,2.2fr) '
         f'minmax(115px,1.15fr) minmax(100px,1fr) minmax(115px,1.15fr) minmax(160px,1.5fr);'
         f'align-items:center;gap:10px;padding:10px 14px;background:{SURFACE_SUBTLE};'
-        f'border:none;border-radius:12px;margin:10px 0 6px;'
+        f'border:none;border-radius:8px;margin:10px 0 6px;'
         f'font-size:13px;font-weight:600;color:{TEXT_SECONDARY}">'
         f'<span></span><span>缩略图</span><span>文件信息</span><span>哈希校验</span>'
         f'<span>相似度</span><span>画质状态</span><span style="text-align:right">操作</span>'
@@ -1163,7 +1157,7 @@ def render_dual_thumbs_html(thumb_uris: list[str | None], total_count: int) -> s
             )
         if uri:
             slots.append(
-                f'<div style="position:relative;width:68px;height:68px;border-radius:12px;'
+                f'<div style="position:relative;width:68px;height:68px;border-radius:8px;'
                 f'overflow:hidden;border:none;background:{SURFACE_SUBTLE};flex-shrink:0;'
                 f'box-shadow:0 2px 8px rgba(15,41,30,0.10)">'
                 f'<img src="{uri}" alt="缩略图" style="width:100%;height:100%;object-fit:cover;'
@@ -1172,7 +1166,7 @@ def render_dual_thumbs_html(thumb_uris: list[str | None], total_count: int) -> s
             )
         else:
             slots.append(
-                f'<div style="position:relative;width:68px;height:68px;border-radius:12px;'
+                f'<div style="position:relative;width:68px;height:68px;border-radius:8px;'
                 f'border:none;background:{SURFACE_PANEL};color:{TEXT_SECONDARY};'
                 f'display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0">'
                 f'无图{extra_overlay}</div>'
@@ -1206,7 +1200,7 @@ def render_group_thumbs_strip_html(
         )
         size_txt = format_file_size(member.get("file_size"))
         border_css = (
-            f"border:2.5px solid #22C55E;box-shadow:0 0 0 3px rgba(34,197,94,0.18), 0 4px 12px rgba(15,41,30,0.12);"
+            f"border:2.5px solid #76947E;box-shadow:0 0 0 3px rgba(34,197,94,0.18), 0 4px 12px rgba(15,41,30,0.12);"
             if is_best
             else "border:1px solid rgba(15,41,30,0.08);box-shadow:0 3px 10px rgba(15,41,30,0.08);"
         )
@@ -1218,7 +1212,7 @@ def render_group_thumbs_strip_html(
             else ""
         )
         more_badge = (
-            f'<div style="position:absolute;top:5px;right:5px;padding:1px 6px;border-radius:999px;'
+            f'<div style="position:absolute;top:5px;right:5px;padding:1px 6px;border-radius:8px;'
             f'background:rgba(15,41,30,0.76);color:#FFFFFF;font-size:11px;font-weight:700">'
             f'+{total - max_thumbs}</div>'
             if idx == len(shown) - 1 and total > max_thumbs
@@ -1244,7 +1238,7 @@ def render_group_thumbs_strip_html(
                 f'justify-content:center;color:{TEXT_SECONDARY};font-size:11px">无图</div>'
             )
         tiles.append(
-            f'<div style="position:relative;width:{size_px}px;height:{size_px}px;border-radius:14px;'
+            f'<div style="position:relative;width:{size_px}px;height:{size_px}px;border-radius:10px;'
             f'overflow:hidden;background:{SURFACE_PANEL};flex-shrink:0;{border_css}">'
             f'{img_tag}{crown_badge}{more_badge}{footer_bar}</div>'
         )
@@ -1313,7 +1307,7 @@ def render_media_thumb_card(
     safe_meta = html.escape(str(meta_text)) if meta_text else ""
     if thumb_uri:
         media_box = (
-            f'<div style="width:100%;aspect-ratio:4/3;border-radius:13px;overflow:hidden;'
+            f'<div style="width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;'
             f'border:none;background:{SURFACE_SUBTLE};box-shadow:0 3px 10px rgba(15,41,30,0.06)">'
             f'<img src="{thumb_uri}" alt="{safe_name}" '
             f'style="width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block"/></div>'
@@ -1324,7 +1318,7 @@ def render_media_thumb_card(
         )
         placeholder_label = "视频文件" if is_video else "暂无预览"
         media_box = (
-            f'<div style="width:100%;aspect-ratio:4/3;border-radius:13px;'
+            f'<div style="width:100%;aspect-ratio:4/3;border-radius:10px;'
             f'border:none;background:{SURFACE_PANEL};color:{TEXT_SECONDARY};'
             f'display:flex;flex-direction:column;align-items:center;justify-content:center;'
             f'gap:6px">{placeholder_icon}'

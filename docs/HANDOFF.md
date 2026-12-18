@@ -1,5 +1,19 @@
 # MediaOrganizer-Pro 第 6 周 → 第 7 周交接文档（Handoff）
 
+## 2026-12-18 UI 样式重整
+
+- 第五阶段按照 [de-ai-ui 文案规范](https://github.com/tinydesign-wq/chris-skills/blob/main/references/copy-purification.md) 精简七页说明与引导。明确扫描范围、候选组创建、解析方式及联网数据范围、融合参数端点、归档移动与复制。保留原有功能、数据和操作。截图目录 `D:\kc\mediaorganizer-qa\github-ui-copy`。
+
+- 第四阶段统一全站功能区卡片的公共 CSS。补齐重复检测指标、参数与历史区，照片分组筛选、候选与人工组区，选片页主列表也采用同一表面。修正查重与分组导航高亮。Edge 实测七页卡片样式，并运行了一次独立测试数据库中的重复检测。截图：`D:\kc\mediaorganizer-qa\github-ui-unified`。
+
+- 第三阶段统一照片分组页媒体卡片，复用扫描页和工作台的 4:3 缩略图组件、卡片容器与次要按钮，候选组及人工组也复用媒体预览。已在 Edge 验证首行图片比例、按钮对齐和详情弹窗。截图 `D:\kc\mediaorganizer-qa\github-ui-gallery\gallery.png`。
+
+- 第二阶段收小界面圆角，主题输入框使用 10px、按钮导航使用 8px、通用卡片使用 12px；保留选择圆点与圆形状态图标的形状。截图目录 `D:\kc\mediaorganizer-qa\github-ui-radius`。
+
+- 从 GitHub 提交 `f8d9e4b` 建立本地 `ui-redesign` 分支，工作区位于 `D:\kc\mediaorganizer-github-ui`。
+- 第一阶段仅修改 `.streamlit/config.toml`、`ui/components.py`、`pages/4_AI合成.py` 的配色值。沿用原布局、组件与图片资源。
+- 使用暖米白画布、鼠尾草绿操作色和深棕文字。已使用 Edge 1440×900 截图核对七页，各页未发现破图，浏览器无错误或警告。独立预览 8547，截图目录 `D:\kc\mediaorganizer-qa\github-ui-color`。
+
 > 更新时间：2026-12-04 18:25（完成 Windows x64 桌面测试版 `v0.6.0-beta.1` 双产物构建、实机验收与交接）  
 > 第 6 周负责人（F13–F16）：**李馨瑶**  
 > 第 7 周接手负责人：**张璐**
@@ -146,3 +160,33 @@
 - 基线为主分支 `ea2a2f2`。扫描模块新增逐文件签名、批次日志、重扫复用。扫描页支持强制重扫和异常查询，媒体页提供分页及按需详情，视频详情可查看首帧。
 - 依赖版本与桌面构建核心依赖对齐。保真素材目录可配置。综合测试计划、执行结果、风险及验收材料见 [第八周交付索引](验收交付/00-交付索引.md)。
 - 组内复核事项包含第二台 Windows 安装、带授权素材的照片保真回归、贡献记录和终验评审。
+
+---
+
+# 首页「绿色做减法」重构第一轮（2026-12-18）
+
+- **目标与方向**：应用户要求对历次 UI 做系统性降噪，保留绿色品牌但去掉装饰性元素。方向为「克制纸感 + 深绿品牌」，先改首页（`app.py`）定调，验收通过后再推广到其余 5 页。
+- **已改文件清单**：`.streamlit/config.toml`（全套新色板：主色 `#1D6B4F`、底色 `#F7F7F4`、侧栏 `#F2F3EE`、发丝边 `#E5E6DE`、深绿图表序列）、`ui/components.py`（设计令牌扁平化：白卡 + 1px 发丝边替代玻璃渐变；全局背景/侧栏装饰画移除；Hero 改为「图标章 + 24px 标题 + 副标题」纯净页首，云朵助手与 3D 玻璃相框停用；流程条与 KPI 卡扁平化，KPI 不再渲染 3D 图片（`asset` 参数保留兼容）；语义徽章色板同步更新）、`app.py`（流程入口卡片改扁平浅面 + 幽灵按钮链接；状态摘要改发丝分隔列表；清理未用导入与 `asset` 键）。
+- **验收结果**：`redesign-check.cjs`（QA 工作区）后台起服 `127.0.0.1:8551` + Playwright Edge `1440×900` 实测：`媒体库概览` 正常渲染（32 项媒体、31 图、1 视频、10.0MB），云朵助手 / 3D KPI / hero_scan 图片数量为 0，计算样式断言全部命中新令牌（白卡、深绿导航、发丝边框），无横向溢出，**0 JS Console Error、0 HTTP ≥400**；9 个前端文件 `py_compile` 全部通过。截图：`mediaorganizer-qa/ui-redesign-r1/01-home.png`（视口）与 `02-home-full.png`（整页）。
+- **已知待办**：本轮仅首页定调，`pages/1`–`6` 内部仍残留玻璃渐变局部样式，待方向确认后统一推广；`static/assets` 中 `cloud-assistant*`、`kpi_*`、`hero_scan.png`、`sidebar_scenery.png`、`workbench_landscape.png` 等装饰资产已不再被首页引用，待全站推广完成后统一清理；`workbench_tour.html` 新手引导样式仍为旧暖色，需在推广轮同步。
+- **第二轮回调（同日）**：用户反馈纯扁平「太平淡」，作为学生作业需要保留一定插画气质。已把插画作为点缀加回：页首右侧恢复云朵小助手（116px、底部渐隐、窄屏自动隐藏、无对话气泡），侧边栏底部恢复松林风景条（150px、上下渐隐遮罩、`min-height: 760px` 才显示），KPI 卡与整体色板保持第一轮扁平体系不变。复跑验收通过：吉祥物图片恰 1 张、其余断言与 0 Console Error 结论不变，截图已覆盖更新至 `ui-redesign-r1/01-home.png` 与 `02-home-full.png`。
+- **第三轮：田园核风格（同日）**：用户再次反馈「平淡」，并提供完整田园核（Cottagecore）风格规范。已按规范整体换装：联网素材经 npmmirror 下载 `@fontsource/lora`（OFL 许可，woff2 400/600 已放入 `static/assets/fonts/` 本地伺服）与 `@iconify-json/lucide`、`@iconify-json/mdi` 图标包（抽取 flower-2 / leaf / sprout / clover / tulip / mushroom / poppy 路径内嵌为 Data URI SVG，`sprig_svg()` 统一渲染）；`config.toml` 全套田园色板（草甸绿 `#5a8f5a`、亚麻 `#faf6f0`、卡 `#fffdf8`、麦黄/野蔷薇辅助色，图表序列同步）；`components.py` 令牌（24px 圆角卡、999px 胶囊按钮、柔阴影 `0 4px 10px 绿20%`）+ Lora @font-face 全站衬线 + feTurbulence 亚麻纹理底 + 主按钮/次按钮/卡片链接 hover「上浮 2px、旋转 0.8deg」500ms 缓动并带 `prefers-reduced-motion` 降级 + Hero 右侧花园角落（花朵/郁金香/蘑菇线稿簇）+ 流程条缝线连接线 + `section_label` 手缝虚线 + 语义徽章去冷蓝改木棕/野蔷薇。验收复跑：Lora 实际加载成功、13 处线稿装饰、无云朵吉祥物与 3D 残留、样式断言全中、无横向溢出、0 Console Error、服务端无配置警告；期间修复一次误删 `HIGHLIGHT_BG` 导入导致的 `NameError`。截图覆盖更新至 `ui-redesign-r1/01-home.png`、`02-home-full.png`。
+- **第四轮：标题区压缩 + 品牌区与趴趴小人（同日）**：按用户反馈压缩页首（H1 30→26px、副标题间距收紧、流程条内边距 8/18→6/16、主列间距 0.65→0.5rem，Hero 总高从约 150px 降至 98px）；侧边栏品牌区按用户提供的 logo 重绘为矢量四瓣绿花（`brand_flower_svg()`，麦黄花蕊）+「MediaOrganizer-Pro / 素圳忆成项目组」文字；页首图标章恢复原绿色线性图标（移除粉色小花）；Hero 右侧改为「趴在上面的小人」双版本，经 `MEDIA_ORGANIZER_HERO_VARIANT` 环境变量切换：`anime`（默认，复用用户此前生成的 `mascot_peek.png`，已复制入 `static/assets/`）与 `clay`（纯 SVG 手绘粘土质感趴趴小人 + 不规则亚麻底斑填满右侧空白，`clay_character_html()` 以 Data URI 输出，规避 `st.html` 剥离内联 SVG 的问题）。两版均通过验收：品牌花标 1 处、对应小人 1 处、Hero 高 98/112px、0 Console Error、服务端日志干净；截图 `ui-redesign-r1/01-home-anime.png`、`01-home-clay.png`（含整页版）供用户二选一，待用户选定后锁定默认值。
+- **第五轮：回滚田园核 + 云朵娃娃双布局（同日）**：用户反馈田园核「一般」，要求回滚到上一版（深绿扁平）。已完整回滚 `config.toml` 与 `ui/components.py` 令牌/氛围（移除 Lora @font-face、亚麻纹理、24px 圆角、胶囊按钮、缝线虚线、hover 旋转微动效，恢复 `#1D6B4F` 深绿 + 白卡 + 12px 圆角 + 8px 按钮圆角），并保留用户已认可项：压缩后的页首（H1 26px）、矢量品牌 logo（四瓣绿花 + 素圳忆成项目组）、原绿色线性图标章；同时按用户要求移除卡片上的小花小草装饰（KPI 三叶草角标、流程卡新芽角标，`sprigDecorations=0`）。页首右侧改为两种云朵娃娃布局（`MEDIA_ORGANIZER_HERO_VARIANT` 切换）：`cutout`（默认，直接使用高清透明底场景 `cloud-assistant-landscape.png` 1726×911，右缘贴边、左侧渐隐融入）与 `split`（右上为纯 SVG 手绘「趴姿粘土云朵娃娃」带不规则天空底斑，左下角固定定位放置坐姿云朵娃娃 `cloud-assistant.png`，两角角色不同）。修复了 Streamlit 末尾 `st.html` 偶发不渲染的时序问题（在其前补一个隐藏锚点元素）。两版验收均通过：品牌花标 1、对应娃娃 1/2、Hero 高 126/132px、卡片装饰 0、扁平样式断言全中、无横向溢出、0 Console Error、服务端日志干净。截图：`ui-redesign-r1/01-home-cutout.png`、`01-home-split.png`（含整页版），待用户选定后锁定默认布局。
+
+
+## 2026-12-18 Delivery verification
+
+Windows x64 offline candidate: D:/kc/MediaOrganizer-Delivery-20261218.
+Includes two relocatable Python runtimes, local redraw models and Start.cmd.
+Widget borders restored, lower-left artwork removed, two-step workbench guide restored;
+avatar enlarged to 120x80 with compact-window handling. Stepper shows current page only.
+Safety organizer defaults to copy. Keys are configured outside the business UI.
+Redraw supports CPU fallback and relative bundle paths. Default UI steps: 15.
+Regression with QA portrait fixtures: 197 passed, 1 skipped, zero failures (198 total).
+Six packaged pages and guide/replay/Escape checked in Edge at 1440x900.
+Offline bundled CPU inference passed (384x384, 15 steps, 470.71s); protected pixels unchanged.
+Packaged upload of two photos, analysis, edit tabs and redraw readiness passed; API-key field absent.
+ZIP complete: 2,441,991,065 bytes, 32,453 entries, full CRC check passed.
+SHA-256: 799ec8a882505c0059bc1c5a046525c8e2db96358c36851e803327d122618ada.
+See docs/DELIVERY-20261218.md for the final validation report.

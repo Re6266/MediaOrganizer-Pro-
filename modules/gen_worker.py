@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """生成式重绘 worker。
 
-由独立环境 D:\\ai-genenv\\Scripts\\python.exe 执行，**不 import 项目内任何模块**
+由独立重绘环境执行，**不 import 项目内任何模块**
 （两个环境的依赖不同，项目环境有 mediapipe，这里只有 torch/diffusers）。
 
 职责单一：读 job.json → 跑 SD1.5 + ControlNet-inpaint → 把生成结果按 mask 贴回原图 → 写 out.png。
@@ -19,7 +19,7 @@ import time
 import numpy as np
 from PIL import Image, ImageFilter
 
-MODELS = os.environ.get("GEN_MODELS", r"D:\ai-models")
+MODELS = os.environ.get("GEN_MODELS") or os.path.join(os.path.dirname(__file__), "..", "data", "redraw", "models")
 INPAINT_DIR = os.path.join(MODELS, "inpaint")
 IP_DIR = os.path.join(MODELS, "ipadapter")
 
@@ -39,17 +39,25 @@ def build_pipe(use_ip: bool):
     import torch
     from diffusers import StableDiffusionInpaintPipeline, UniPCMultistepScheduler
 
-    torch.backends.cuda.matmul.allow_tf32 = True
+    use_cuda = torch.cuda.is_available()
+    if use_cuda:
+        torch.backends.cuda.matmul.allow_tf32 = True
+    else:
+        torch.set_num_threads(min(4, os.cpu_count() or 1))
     # 必须用 9 通道 inpaint UNet：拿 4 通道基模 + controlnet-inpaint 当普通 txt2img 跑，
     # 模型会把 control hint 里的灰色原样复制出来（实测整块头变成灰椭圆）。
     pipe = StableDiffusionInpaintPipeline.from_pretrained(
         INPAINT_DIR,
-        torch_dtype=torch.float16,
+        torch_dtype=torch.float16 if use_cuda else torch.float32,
+        local_files_only=True,
+        variant="fp16" if os.path.isfile(os.path.join(
+            INPAINT_DIR, "unet", "diffusion_pytorch_model.fp16.safetensors"
+        )) else None,
         safety_checker=None,
         requires_safety_checker=False,
     )
     pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config)
-    pipe.to("cuda")
+    pipe.to("cuda" if use_cuda else "cpu")
     pipe.enable_vae_slicing()
 
     ip_ready = False
@@ -62,7 +70,7 @@ def build_pipe(use_ip: bool):
             ip_ready = True
         except Exception as exc:  # IP-Adapter 缺件时降级为纯文字引导
             print(f"[warn] IP-Adapter 加载失败，改用文字引导：{exc}", file=sys.stderr)
-    if not ip_ready and os.environ.get("GEN_NO_SLICE") != "1":
+    if use_cuda and not ip_ready and os.environ.get("GEN_NO_SLICE") != "1":
         # 不用 IP-Adapter 时开 slicing 省显存；用了就跳过，否则会把 IP processor 覆盖掉。
         pipe.enable_attention_slicing()
     return pipe, ip_ready
@@ -85,6 +93,7 @@ def _variant_path(path: str, index: int) -> str:
 
 
 def run(job: dict) -> dict:
+    import torch
     from diffusers.utils import logging as dlog
 
     dlog.set_verbosity_error()
@@ -97,7 +106,8 @@ def run(job: dict) -> dict:
 
     src_w, src_h = base.size
     # 生成侧尺寸：长边压到 768 附近，保持长宽比
-    long_edge = float(job.get("size", 768))
+    requested_size = float(job.get("size", 768))
+    long_edge = requested_size if torch.cuda.is_available() else min(384, requested_size)
     scale = min(1.0, long_edge / max(src_w, src_h))
     gen_w = snap(int(round(src_w * scale)))
     gen_h = snap(int(round(src_h * scale)))
@@ -109,8 +119,6 @@ def run(job: dict) -> dict:
     pipe, ip_ready = build_pipe(job.get("use_ip", True))
     if ip_ready:
         pipe.set_ip_adapter_scale(float(job.get("ip_scale", 0.6)))
-
-    import torch
 
     kwargs = dict(
         prompt=job["prompt"],
