@@ -1,4 +1,4 @@
-MediaOrganizer-Pro v0.6.0-beta.1 (Windows x64 桌面测试版)
+MediaOrganizer-Pro v1.0.0 (Windows x64 桌面版)
 ================================================================
 
 1. 启动方式

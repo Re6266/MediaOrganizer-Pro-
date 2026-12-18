@@ -801,16 +801,32 @@ inject_key_css(
 # ==========================
 
 run_clicked = False
-detection_feedback: tuple[str, list[dict]] | None = None
-threshold = int(st.session_state.get("dedup_threshold", 15))
-has_results = bool(preview_groups)
-progress_pct = 100 if has_results else (18 if available else 0)
-status_headline = (
-    "重复检测已完成，结果已就绪"
-    if has_results
-    else ("就绪：点击右侧开始执行重复检测" if available else "暂无可检测图片，请先完成本地扫描")
+detection_feedback: tuple[str, list[dict]] | None = st.session_state.pop(
+    "_dedup_last_feedback", None
 )
-pct_display = "100%" if has_results else ("待检测" if available else "0%")
+threshold = int(st.session_state.get("dedup_threshold", 15))
+prev_run_data = st.session_state.get("detection_run")
+available_ids = {int(item["id"]) for item in available}
+has_valid_run = bool(
+    prev_run_data
+    and (
+        "checked_ids" not in prev_run_data
+        or prev_run_data.get("checked_ids") == available_ids
+    )
+)
+has_completed_run = has_valid_run or bool(preview_groups)
+progress_pct = 100 if has_completed_run else (18 if available else 0)
+if has_completed_run:
+    status_headline = (
+        "重复检测已完成，结果已就绪"
+        if preview_groups
+        else "重复检测已完成，未发现重复或相似图片"
+    )
+else:
+    status_headline = (
+        "就绪：点击右侧开始执行重复检测" if available else "暂无可检测图片，请先完成本地扫描"
+    )
+pct_display = "100%" if has_completed_run else ("待检测" if available else "0%")
 scan_ring_icon = svg_icon_img("scan_box", PRIMARY, size=26, stroke_width=2.3)
 
 with st.container(border=True, key="dedup_control_card"):
@@ -883,23 +899,24 @@ if run_clicked and available:
         similar_groups = group_similar_images(similarity_result["pairs"])
         summary = save_detection_results(duplicate_result, similarity_result, similar_groups)
 
-    # 严格保持原有 st.session_state["detection_run"] 数据结构不变
+    # 严格保持原有 st.session_state["detection_run"] 数据结构不变，附加 checked_ids 校验媒体库变更
     st.session_state["detection_run"] = {
         "threshold": threshold,
         "duplicate_result": duplicate_result,
         "similarity_result": similarity_result,
         "similar_groups": similar_groups,
         "summary": summary,
+        "checked_ids": available_ids,
     }
     st.session_state["dedup_selected_groups"] = set()
     for k in [key for key in st.session_state if key.startswith("dedup_chk_")]:
         del st.session_state[k]
-    saved_dup_rows, saved_sim_rows = get_saved_detection_results()
-    detection_feedback = (
+    st.session_state["_dedup_last_feedback"] = (
         f"检测完成：发现完全重复 {summary['duplicate_groups']} 组（{summary['duplicate_files']} 个文件）、"
         f"视觉相似 {summary['similarity_groups']} 组（{summary['similarity_pairs']} 对），结果已保存。",
         duplicate_result["errors"] + similarity_result["errors"],
     )
+    st.rerun()
 
 # 组装分组视图与全局偏好映射（单次轻量 SQL 查询）
 run_data = st.session_state.get("detection_run")
@@ -1025,10 +1042,16 @@ with st.container(border=True, key="dedup_toolbar_card"):
         _render_batch_toolbar_fragment()
 
 if not all_groups:
-    empty_state_card(
-        "还没有重复或相似检测记录",
-        "点击上方果冻绿「▶ 开始检测」按钮，即可识别完全相同与视觉相似照片组。",
-    )
+    if has_completed_run:
+        empty_state_card(
+            "未发现重复或相似照片",
+            f"已按规则 pHash ≤ {threshold} 完成全部 {len(available)} 张图片比对，当前媒体库中暂无完全相同或高度相似照片。",
+        )
+    else:
+        empty_state_card(
+            "还没有重复或相似检测记录",
+            "点击上方果冻绿「▶ 开始检测」按钮，即可识别完全相同与视觉相似照片组。",
+        )
 elif not filtered_groups:
     empty_state_card(
         f"「{active_filter}」下暂无匹配分组",

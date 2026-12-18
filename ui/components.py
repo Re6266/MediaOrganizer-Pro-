@@ -347,11 +347,28 @@ def _inject_brand_atmosphere() -> None:
             box-shadow: {JELLY_SHADOW} !important;
             transition: filter 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease !important;
         }}
-        button[kind="primary"]:hover,
-        button[kind="primaryFormSubmit"]:hover,
-        button[data-testid="stBaseButton-primary"]:hover {{
+        button[kind="primary"]:not(:disabled):hover,
+        button[kind="primaryFormSubmit"]:not(:disabled):hover,
+        button[data-testid="stBaseButton-primary"]:not(:disabled):hover {{
             background: {JELLY_GRADIENT_HOVER} !important;
             box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.48), 0 8px 20px -3px rgba(22, 163, 74, 0.48) !important;
+        }}
+        button[kind="primary"]:disabled,
+        button[kind="primaryFormSubmit"]:disabled,
+        button[data-testid="stBaseButton-primary"]:disabled {{
+            opacity: 0.44 !important;
+            filter: grayscale(0.45) !important;
+            box-shadow: none !important;
+            cursor: not-allowed !important;
+        }}
+        [data-testid="stCheckbox"] label > div:not([data-testid="stWidgetLabel"]):first-of-type {{
+            border: 1.5px solid #158F49 !important;
+            background-color: #FFFFFF !important;
+        }}
+        [data-testid="stCheckbox"] label[data-selected="true"] > div:not([data-testid="stWidgetLabel"]):first-of-type,
+        [data-testid="stCheckbox"] label:has(input:checked) > div:not([data-testid="stWidgetLabel"]):first-of-type {{
+            background-color: {PRIMARY} !important;
+            border-color: {PRIMARY} !important;
         }}
         button[kind="primary"] *,
         button[kind="primaryFormSubmit"] *,
@@ -368,6 +385,33 @@ def _nav_group_title(text: str) -> None:
         f'<div style="font-size:12px;font-weight:600;color:{TEXT_SECONDARY};'
         f'padding:8px 12px 2px;letter-spacing:.4px">{safe_text}</div>'
     )
+
+
+# 左侧边栏专属深绿色按钮令牌（仅作用于左侧导航与设置按钮，不影响右侧主区）
+_SIDEBAR_BTN_BG = (
+    "linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.02) 44%, "
+    "rgba(255, 255, 255, 0.07) 48%, rgba(255, 255, 255, 0.0) 70%), "
+    "linear-gradient(105deg, #136B3D 0%, #0B4F2C 54%, #07381E 100%)"
+)
+_SIDEBAR_BTN_BG_HOVER = (
+    "linear-gradient(135deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.03) 44%, "
+    "rgba(255, 255, 255, 0.10) 48%, rgba(255, 255, 255, 0.0) 70%), "
+    "linear-gradient(105deg, #177D48 0%, #0E5E35 54%, #094526 100%)"
+)
+_SIDEBAR_BTN_BG_ACTIVE = (
+    "linear-gradient(105deg, #0D522E 0%, #073B20 54%, #052916 100%)"
+)
+_SIDEBAR_BTN_BG_DISABLED = "#6E8F7D"
+_SIDEBAR_BTN_SHADOW = (
+    "inset 0 1px 0 rgba(255, 255, 255, 0.28), "
+    "inset 0 -1px 0 rgba(4, 34, 18, 0.35), "
+    "0 6px 18px -4px rgba(7, 56, 30, 0.48)"
+)
+_SIDEBAR_BTN_DEEP = "#0B4F2C"
+_SIDEBAR_BTN_DEEP_ACTIVE = "#07381E"
+_SIDEBAR_BTN_TINT_HOVER = "rgba(11, 79, 44, 0.10)"
+_SIDEBAR_BTN_TINT_ACTIVE = "rgba(7, 56, 30, 0.16)"
+_SIDEBAR_BTN_FOCUS_OUTLINE = "2px solid #0B4F2C"
 
 
 def _nav_item(
@@ -391,17 +435,32 @@ def _nav_item(
         inject_key_css(
             f"""
             .st-key-{wrapper_key} a {{
-                background: {JELLY_GRADIENT} !important;
+                background: {_SIDEBAR_BTN_BG} !important;
                 color: #FFFFFF !important;
-                border-top: 1px solid rgba(255, 255, 255, 0.35) !important;
-                border-bottom: 1px solid rgba(10, 82, 40, 0.25) !important;
+                border-top: 1px solid rgba(255, 255, 255, 0.28) !important;
+                border-bottom: 1px solid rgba(4, 34, 18, 0.38) !important;
                 border-radius: 999px !important;
                 padding: 6px 14px !important;
                 min-height: 36px !important;
-                box-shadow: {JELLY_SHADOW} !important;
+                box-shadow: {_SIDEBAR_BTN_SHADOW} !important;
+                transition: background 0.16s ease, box-shadow 0.16s ease;
             }}
             .st-key-{wrapper_key} a:hover {{
-                background: {JELLY_GRADIENT_HOVER} !important;
+                background: {_SIDEBAR_BTN_BG_HOVER} !important;
+            }}
+            .st-key-{wrapper_key} a:active {{
+                background: {_SIDEBAR_BTN_BG_ACTIVE} !important;
+                box-shadow: inset 0 2px 5px rgba(3, 24, 13, 0.42) !important;
+            }}
+            .st-key-{wrapper_key} a:focus-visible {{
+                outline: {_SIDEBAR_BTN_FOCUS_OUTLINE} !important;
+                outline-offset: 2px !important;
+            }}
+            .st-key-{wrapper_key} a[aria-disabled="true"] {{
+                background: {_SIDEBAR_BTN_BG_DISABLED} !important;
+                box-shadow: none !important;
+                opacity: 0.72 !important;
+                pointer-events: none !important;
             }}
             .st-key-{wrapper_key} a *,
             .st-key-{wrapper_key} a span,
@@ -431,6 +490,16 @@ def _nav_item(
             if pill_card
             else "1px solid transparent"
         )
+        hover_bg = (
+            "rgba(227, 243, 234, 0.92)"
+            if pill_card
+            else _SIDEBAR_BTN_TINT_HOVER
+        )
+        hover_border = (
+            "1px solid rgba(11, 79, 44, 0.28)"
+            if pill_card
+            else "1px solid transparent"
+        )
         inject_key_css(
             f"""
             .st-key-{wrapper_key} a {{
@@ -443,11 +512,32 @@ def _nav_item(
                 min-height: 34px !important;
                 color: {TEXT_PRIMARY} !important;
                 box-shadow: {base_shadow} !important;
-                transition: background 0.16s ease, box-shadow 0.16s ease;
+                transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
             }}
             .st-key-{wrapper_key} a:hover {{
-                background: rgba(255, 255, 255, 0.72) !important;
-                box-shadow: 0 3px 10px rgba(15, 62, 56, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+                background: {hover_bg} !important;
+                border: {hover_border} !important;
+                box-shadow: 0 3px 10px rgba(7, 56, 30, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.90) !important;
+            }}
+            .st-key-{wrapper_key} a:hover p,
+            .st-key-{wrapper_key} a:hover [data-testid="stIconMaterial"] {{
+                color: {_SIDEBAR_BTN_DEEP} !important;
+            }}
+            .st-key-{wrapper_key} a:active {{
+                background: {_SIDEBAR_BTN_TINT_ACTIVE} !important;
+                box-shadow: none !important;
+            }}
+            .st-key-{wrapper_key} a:active p,
+            .st-key-{wrapper_key} a:active [data-testid="stIconMaterial"] {{
+                color: {_SIDEBAR_BTN_DEEP_ACTIVE} !important;
+            }}
+            .st-key-{wrapper_key} a:focus-visible {{
+                outline: {_SIDEBAR_BTN_FOCUS_OUTLINE} !important;
+                outline-offset: 2px !important;
+            }}
+            .st-key-{wrapper_key} a[aria-disabled="true"] {{
+                opacity: 0.50 !important;
+                pointer-events: none !important;
             }}
             .st-key-{wrapper_key} a p {{
                 font-size: 14.5px !important;
@@ -583,7 +673,7 @@ def _sidebar_system_settings(threshold_val: int) -> None:
     """渲染侧边栏底部可交互「系统设置」三项轻量气泡弹窗，自然过渡到底部远山松林。"""
     import config
 
-    app_ver = str(getattr(config, "APP_VERSION", "0.6.0-beta.1"))
+    app_ver = str(getattr(config, "APP_VERSION", "1.0.0"))
 
     inject_key_css(
         f"""
@@ -611,8 +701,27 @@ def _sidebar_system_settings(threshold_val: int) -> None:
         }}
         .st-key-mo_sys_settings [data-testid="stPopover"] > button:hover,
         .st-key-mo_sys_settings button:hover {{
-            background: rgba(22, 163, 74, 0.10) !important;
-            color: {PRIMARY_HOVER} !important;
+            background: {_SIDEBAR_BTN_TINT_HOVER} !important;
+            color: {_SIDEBAR_BTN_DEEP} !important;
+        }}
+        .st-key-mo_sys_settings [data-testid="stPopover"] > button:active,
+        .st-key-mo_sys_settings button:active {{
+            background: {_SIDEBAR_BTN_TINT_ACTIVE} !important;
+            color: {_SIDEBAR_BTN_DEEP_ACTIVE} !important;
+        }}
+        .st-key-mo_sys_settings [data-testid="stPopover"] > button:focus-visible,
+        .st-key-mo_sys_settings button:focus-visible {{
+            outline: {_SIDEBAR_BTN_FOCUS_OUTLINE} !important;
+            outline-offset: 2px !important;
+        }}
+        .st-key-mo_sys_settings [data-testid="stPopover"] > button:disabled,
+        .st-key-mo_sys_settings button:disabled {{
+            opacity: 0.50 !important;
+            cursor: not-allowed !important;
+        }}
+        .st-key-mo_sys_settings [data-testid="stPopover"] > button:hover [data-testid="stIconMaterial"],
+        .st-key-mo_sys_settings [data-testid="stPopover"] > button:active [data-testid="stIconMaterial"] {{
+            color: inherit !important;
         }}
         .st-key-mo_sys_settings [data-testid="stPopover"] > button p {{
             font-size: 14.5px !important;
@@ -680,7 +789,7 @@ def _sidebar_system_settings(threshold_val: int) -> None:
                 f'<span style="font-size:14.5px;font-weight:800;color:{TEXT_PRIMARY}">MediaOrganizer-Pro</span>'
                 f'{semantic_badge_html(f"v{app_ver}", "green")}</div>'
                 f'<div style="font-size:12.5px;color:{TEXT_SECONDARY};line-height:1.6;margin-bottom:8px">'
-                f'面向个人与摄影整理的本地媒体智能工作台，覆盖目录扫描、重复与相似检测、照片分组、本地 AI 合成与选片导出全流程。'
+                f'面向个人与摄影整理的本地媒体智能工作台，覆盖目录扫描、重复与相似检测、照片分组、本地 AI 合成、选片导出与安全整理全流程。'
                 f'</div>'
                 f'<div style="font-size:12px;color:{PRIMARY_HOVER};background:{HIGHLIGHT_BG};'
                 f'padding:8px 10px;border-radius:10px;line-height:1.5">'
@@ -1384,7 +1493,7 @@ def _format_media_duration(seconds) -> str:
         return ""
     if total <= 0:
         return ""
-    mins, secs = divmod(int(round(total)), 60)
+    mins, secs = divmod(int(total), 60)
     hours, mins = divmod(mins, 60)
     if hours > 0:
         return f"{hours}:{mins:02d}:{secs:02d}"
@@ -1426,7 +1535,26 @@ def open_media_detail_dialog(item) -> None:
             st.warning("本地视频文件已移动或不存在，无法播放。")
     else:
         if file_path and file_path.is_file():
-            st.image(str(file_path), width="stretch")
+            inject_key_css(
+                """
+                .st-key-mo_media_detail_preview [data-testid="stImage"],
+                .st-key-mo_media_detail_preview [data-testid="stImageContainer"] {
+                    display: flex !important;
+                    justify-content: center !important;
+                    width: 100% !important;
+                }
+                .st-key-mo_media_detail_preview img {
+                    max-height: 50vh !important;
+                    width: auto !important;
+                    max-width: 100% !important;
+                    object-fit: contain !important;
+                    margin: 0 auto !important;
+                    border-radius: 12px !important;
+                }
+                """
+            )
+            with st.container(key="mo_media_detail_preview"):
+                st.image(str(file_path))
         else:
             st.warning("本地图片文件已移动或不存在，无法预览。")
 

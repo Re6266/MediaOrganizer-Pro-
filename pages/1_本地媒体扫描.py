@@ -6,7 +6,13 @@ import string
 import sys
 
 import streamlit as st
-from database import get_all_media, get_connection, init_database
+from database import (
+    clear_media_index,
+    delete_media_by_id,
+    get_all_media,
+    get_connection,
+    init_database,
+)
 import modules.folder_dialog as folder_dialog
 from modules.scanner import list_scan_runs, scan_folder
 from modules.ui_theme import (
@@ -120,7 +126,8 @@ inject_key_css(
         padding: 12px 14px;
         margin-top: 8px;
     }}
-    .st-key-scan_folder_card button {{
+    .st-key-scan_folder_card button,
+    .st-key-scan_recent_card button {{
         white-space: nowrap;
     }}
     """
@@ -289,11 +296,45 @@ with c3:
 with c4:
     kpi_card("总大小", format_file_size(total_size), tone="amber", icon="storage")
 
+@st.dialog("确认清空索引", width="small")
+def _open_clear_index_dialog() -> None:
+    """二次确认后清空当前媒体索引。"""
+    st.write("确认清空当前媒体库索引吗？")
+    col_confirm, col_cancel = st.columns(2, gap="small")
+    with col_confirm:
+        if st.button(
+            "确认清空",
+            type="primary",
+            key="p1_confirm_clear_index",
+            width="stretch",
+        ):
+            clear_media_index()
+            st.session_state.pop("dedup_reclaimable_label", None)
+            st.session_state.pop("detection_run", None)
+            st.rerun()
+    with col_cancel:
+        if st.button(
+            "取消",
+            key="p1_cancel_clear_index",
+            width="stretch",
+        ):
+            st.rerun()
+
+
 if not items:
     st.info("媒体库暂无记录。选择文件夹后点击「开始扫描」即可导入。")
 else:
     with st.container(border=True, key="scan_recent_card"):
-        section_label("最近添加的媒体", "最多预览 12 项")
+        hdr_left, hdr_right = st.columns([4.6, 1.0], vertical_alignment="center")
+        with hdr_left:
+            section_label("最近添加的媒体", "最多预览 12 项")
+        with hdr_right:
+            if st.button(
+                "清空索引",
+                key="p1_clear_index_btn",
+                width="stretch",
+            ):
+                _open_clear_index_dialog()
         with closing(get_connection()) as conn:
             exists = conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='media_thumbnails'"
@@ -328,12 +369,23 @@ else:
                     meta_text=meta_text,
                     is_video=is_video,
                 )
-                if st.button(
-                    "查看详情",
-                    key=f"p1_detail_{item['id']}",
-                    width="stretch",
-                ):
-                    open_media_detail_dialog(dict(item, thumbnail_path=thumbnail))
+                detail_col, remove_col = st.columns([1.45, 1.0], gap="small")
+                with detail_col:
+                    if st.button(
+                        "查看详情",
+                        key=f"p1_detail_{item['id']}",
+                        width="stretch",
+                    ):
+                        open_media_detail_dialog(dict(item, thumbnail_path=thumbnail))
+                with remove_col:
+                    if st.button(
+                        "移出",
+                        key=f"p1_remove_{item['id']}",
+                        width="stretch",
+                    ):
+                        delete_media_by_id(item["id"])
+                        st.session_state.pop("dedup_reclaimable_label", None)
+                        st.rerun()
 
         with st.expander("查看完整文件清单"):
             st.dataframe(

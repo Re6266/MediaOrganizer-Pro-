@@ -154,3 +154,8 @@
 - 从 `origin/delivery/ui-cpu-redraw-20261218` 精准合入功能与测试修复：`modules/region_transfer.py`（修复纯色背景残留原底色）、`modules/gen_worker.py` & `modules/generative_edit.py`（离线相对路径与 CPU 重绘兜底）、`pages/4_AI合成.py`（默认重绘步数 15 与计时提示）、`pages/6_安全整理.py`（默认改为复制副本 + 6 步流程条）、`tests/test_fidelity.py` & `tests/test_region_transfer.py`（测试断言与路径修正）。
 - 接入两步聚光灯新手引导（`ui/workbench_tour.html` + `static/assets/mascot_peek.png`），适配翡翠极光配色并修复矮窗口下高亮框被隐藏的问题。
 - 验收通过：全量 198 项测试（166 通过、32 跳过、0 失败）；`1440×900` 与 `1280×720` 真实浏览器实测首页两步新手引导、第 2 页重复检测、第 3 页照片分组、第 6 页安全整理均 0 Console Error，临时服务已关闭。
+- **2026-12-18 深度体验与体验缺陷修复**：
+  - 左侧边栏按钮专属深森林绿调色（`ui/components.py` 局部令牌，零影响右侧主区）。
+  - 第 1 页 `pages/1_本地媒体扫描.py` 新增每卡「移出」与右上角二次确认「清空索引」（`database.py` 新增外键安全的 `delete_media_by_id` 与 `clear_media_index`，只删索引不动磁盘原图）。
+  - 修复第 2 页 `pages/2_重复检测.py` 检测完成后（含 0 组重复/相似）控制台仍滞留「待检测」与空态误导的问题，支持媒体库变化自动回退待检测。
+  - 全流程 7 页 QA 体验后修复：第 6 页安全整理目标路径 `\.` 反斜杠被 Markdown 转义吞掉、React Aria 复选框未勾选几乎隐形、禁用主按钮未置灰、竖图详情弹窗撑出首屏（约束至 `50vh` 居中）、首页 `pHash ≤ 15` 徽章被右下角「新手引导」遮挡，以及视频时长与 `<video>` 取整对齐；全量 198 项测试通过，全流程 0 Console Error。

@@ -34,7 +34,7 @@ if str(APP_ROOT) not in sys.path:
 import config  # noqa: E402
 
 APP_TITLE = "MediaOrganizer-Pro"
-APP_VERSION = getattr(config, "APP_VERSION", "0.6.0-beta.1")
+APP_VERSION = getattr(config, "APP_VERSION", "1.0.0")
 APP_USER_MODEL_ID = "MediaOrganizerPro.Desktop.Client"
 WEBVIEW2_DOWNLOAD_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 WEBVIEW2_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
@@ -212,7 +212,7 @@ def _build_splash_html() -> str:
   <div class="card">
     {logo_html}
     <div class="title">{APP_TITLE}</div>
-    <div class="badge">Windows 桌面测试版 v{html.escape(APP_VERSION)}</div>
+    <div class="badge">Windows 桌面版 v{html.escape(APP_VERSION)}</div>
     <div class="subtitle">本地隐私优先 · 扫描、去重、分组、AI 合成与智能选片一站式工作台</div>
     <div class="bar-track"><div class="bar-fill"></div></div>
     <div class="status" id="status-text">正在启动本地工作台服务，请稍候…</div>

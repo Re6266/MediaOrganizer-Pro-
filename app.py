@@ -289,7 +289,7 @@ with right_col:
         threshold_val = st.session_state.get("dedup_threshold", 15)
         threshold_badge = semantic_badge_html(f"pHash ≤ {threshold_val}", "green")
         st.html(
-            f'<div style="display:flex;align-items:center;justify-content:space-between;'
+            f'<div style="display:flex;align-items:center;justify-content:flex-start;gap:10px;'
             f'padding-top:4px;font-size:12px;color:{TEXT_SECONDARY}">'
             f'<span>当前检测默认阈值</span>'
             f'{threshold_badge}'
