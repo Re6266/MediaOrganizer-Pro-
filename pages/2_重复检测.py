@@ -354,7 +354,29 @@ def _open_compare_dialog(group: dict) -> None:
         f'{semantic_badge_html(f"共 {len(members)} 张照片", "neutral")}'
         f'</div>'
     )
-    st.caption("所有对比只读取本地文件；点击「保留此张」仅写入选片偏好，不会删除任何原始文件。")
+    from modules.safe_organizer import get_media_disposition, set_media_disposition
+    st.caption("标记保留或待删，待删照片将在安全整理中统一确认。")
+    retained = {int(member["id"]) for member in members
+                if get_media_disposition(int(member["id"])) == "keep"
+                or (get_media_disposition(int(member["id"])) == "unset"
+                    and get_media_preference(int(member["id"])).get("selection_status") == SELECTION_KEEP)}
+    remaining = [int(member["id"]) for member in members if int(member["id"]) not in retained]
+    notice_key = f"cmp_batch_notice_{group['uid']}"
+    if st.session_state.get(notice_key):
+        st.success(st.session_state[notice_key])
+    if st.button("其余照片一键标为待删", key=f"cmp_mark_remaining_{group['uid']}",
+                 disabled=not retained or not remaining,
+                 help="先标记至少一张保留照片，其余照片加入安全整理待删清单。"):
+        for media_id in retained:
+            set_media_disposition(media_id, "keep")
+            set_media_preference(media_id, selection_status=SELECTION_KEEP)
+            st.session_state[f"cmp_disposition_{group['uid']}_{media_id}"] = "keep"
+        for media_id in remaining:
+            set_media_disposition(media_id, "delete")
+            set_media_preference(media_id, selection_status=SELECTION_UNSET)
+            st.session_state[f"cmp_disposition_{group['uid']}_{media_id}"] = "delete"
+        st.session_state[notice_key] = f"已保留 {len(retained)} 张，其余 {len(remaining)} 张已标为待删"
+        st.success(st.session_state[notice_key])
 
     cols_per_row = min(3, max(2, len(members)))
     for row_start in range(0, len(members), cols_per_row):
@@ -385,6 +407,8 @@ def _open_compare_dialog(group: dict) -> None:
                         badges.append(semantic_badge_html("最佳画质推荐", "best"))
                     if is_kept:
                         badges.append(semantic_badge_html("已标记保留", "green"))
+                    if get_media_disposition(mid) == "delete":
+                        badges.append(semantic_badge_html("待删", "amber"))
                     if badges:
                         st.html(
                             f'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0">'
@@ -403,22 +427,15 @@ def _open_compare_dialog(group: dict) -> None:
                         else ""
                     )
                     st.caption(f"{dims} · {format_file_size(member.get('file_size'))}{q_txt}")
-                    if st.button(
-                        "取消保留" if is_kept else "保留此张",
-                        key=f"cmp_keep_{group['uid']}_{mid}",
-                        type="secondary" if is_kept else "primary",
-                        width="stretch",
-                    ):
-                        set_media_preference(
-                            mid,
-                            selection_status=SELECTION_UNSET if is_kept else SELECTION_KEEP,
-                        )
-                        st.toast(
-                            f"已取消保留 {member['file_name']}"
-                            if is_kept
-                            else f"已保留 {member['file_name']}"
-                        )
-                        st.rerun()
+                    disposition = get_media_disposition(mid)
+                    picked = st.radio("整理标记", ["unset", "keep", "delete"],
+                                      index=["unset", "keep", "delete"].index(disposition),
+                                      format_func={"unset": "未标记", "keep": "保留", "delete": "待删"}.get,
+                                      horizontal=True, key=f"cmp_disposition_{group['uid']}_{mid}")
+                    if picked != disposition:
+                        set_media_disposition(mid, picked)
+                        set_media_preference(mid, selection_status=SELECTION_KEEP if picked == "keep" else SELECTION_UNSET)
+                        st.rerun(scope="fragment")
 
 
 def _on_toggle_group_select(uid: str) -> None:
