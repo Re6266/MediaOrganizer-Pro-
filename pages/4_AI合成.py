@@ -103,6 +103,20 @@ _P4_CARD_KEYS = [
     "p4_gen_card",
 ]
 
+inject_key_css("""
+.st-key-p4_fusion_input_card [data-testid="stColumn"]:has(.p4-slider-hint) [data-testid="stSliderTickBar"] {
+    display:none !important;
+}
+.st-key-p4_fusion_input_card .p4-slider-hint {
+    display:flex; justify-content:space-between; gap:8px; font-size:12px;
+    color:#50685b; visibility:hidden;
+}
+.st-key-p4_fusion_input_card [data-testid="stColumn"]:has([data-testid="stSlider"]:hover) .p4-slider-hint,
+.st-key-p4_fusion_input_card [data-testid="stColumn"]:has([data-testid="stSlider"]:focus-within) .p4-slider-hint {
+    visibility:visible;
+}
+""")
+
 inject_key_css(
     f"""
     .st-key-p4_status_card,
@@ -304,151 +318,14 @@ def _clear_deepseek_key() -> None:
 
 
 def _render_deepseek_config_card(parse_mode: str) -> None:
-    """在「3. 快速合成」内渲染紧凑的 DeepSeek API 密钥直配与模型选择卡片。"""
     if parse_mode == "rule":
         return
-
-    current_key, current_model = get_llm_config()
-    configured = bool(current_key)
-    editing = bool(st.session_state.get("p4_ds_editing", False))
-
+    configured = bool(get_llm_config()[0])
     with st.container(border=True, key="p4_deepseek_card"):
-        dot_color = "#16A34A" if configured else "#D97706"
-        status_text = "已配置" if configured else "未配置"
-        status_bg = "rgba(22, 163, 74, 0.12)" if configured else "rgba(217, 119, 6, 0.12)"
+        st.write("**DeepSeek** · " + ("已配置" if configured else "未配置"))
+        if not configured:
+            st.caption("在本机 .env 文件配置密钥即可启用，当前可使用离线合成。")
 
-        if configured and not editing:
-            masked_key = _mask_api_key(current_key)
-            if st.session_state.get("p4_ds_models_for_key") != masked_key:
-                fetched, _ = _fetch_deepseek_models(current_key)
-                st.session_state["p4_ds_models"] = fetched
-                st.session_state["p4_ds_models_for_key"] = masked_key
-
-            model_options = list(st.session_state.get("p4_ds_models") or [LLM_DEFAULT_MODEL])
-            if current_model and current_model not in model_options:
-                model_options.insert(0, current_model)
-
-            st.html(
-                f'<div style="display:flex;align-items:center;justify-content:space-between;'
-                f'gap:8px;flex-wrap:nowrap;padding:2px 0 4px">'
-                f'<div style="display:inline-flex;align-items:center;gap:8px;min-width:0">'
-                f'<span style="font-size:14.5px;font-weight:700;color:{TEXT_PRIMARY};white-space:nowrap">DeepSeek</span>'
-                f'<span style="font-size:12px;color:{TEXT_SECONDARY};white-space:nowrap">deepseek official</span>'
-                f'</div>'
-                f'<span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;'
-                f'font-weight:600;padding:2px 10px;border-radius:999px;background:{status_bg};'
-                f'color:{dot_color};white-space:nowrap;flex-shrink:0">'
-                f'<span style="width:6px;height:6px;border-radius:50%;background:{dot_color}"></span>'
-                f'{status_text}</span></div>'
-            )
-            st.html(
-                f'<div style="font-family:Consolas,monospace;font-size:13px;color:{TEXT_PRIMARY};'
-                f'background:#FFFFFF;border:1px solid rgba(22,163,74,0.22);border-radius:10px;'
-                f'padding:8px 12px;margin:2px 0 6px;letter-spacing:0.03em;overflow:hidden;text-overflow:ellipsis">'
-                f'{html.escape(masked_key)}</div>'
-            )
-
-            def _on_model_change() -> None:
-                chosen_m = str(st.session_state.get("p4_ds_model_select", _PREFERRED_DS_MODEL))
-                _set_deepseek_model(chosen_m)
-                st.session_state["p4_ds_feedback"] = ("success", f"已切换并保存当前模型：{chosen_m}")
-
-            sel_col, ref_col = st.columns([2.4, 1.0], gap="small", vertical_alignment="bottom")
-            with sel_col:
-                st.selectbox(
-                    "当前模型（已自动拉取，切换即刻生效）",
-                    options=model_options,
-                    index=model_options.index(current_model) if current_model in model_options else 0,
-                    key="p4_ds_model_select",
-                    on_change=_on_model_change,
-                )
-            with ref_col:
-                if st.button("刷新模型", key="p4_ds_refresh_models_btn", width="stretch"):
-                    fetched, note = _fetch_deepseek_models(current_key)
-                    st.session_state["p4_ds_models"] = fetched
-                    st.session_state["p4_ds_models_for_key"] = masked_key
-                    st.session_state["p4_ds_feedback"] = ("info", note or "模型列表已更新。")
-                    st.rerun()
-
-            act_edit_col, act_clear_col = st.columns(2, gap="small")
-            with act_edit_col:
-                if st.button("修改密钥", key="p4_ds_edit_btn", width="stretch"):
-                    st.session_state["p4_ds_editing"] = True
-                    st.rerun()
-            with act_clear_col:
-                if st.button("清除密钥", key="p4_ds_clear_btn", width="stretch"):
-                    _clear_deepseek_key()
-                    st.session_state["p4_ds_editing"] = False
-                    st.session_state["p4_ds_feedback"] = ("info", "已清除保存的 DeepSeek 密钥。")
-                    st.rerun()
-        else:
-            st.html(
-                f'<div style="display:flex;align-items:center;justify-content:space-between;'
-                f'gap:8px;flex-wrap:nowrap;margin-bottom:2px">'
-                f'<div style="display:inline-flex;align-items:center;gap:8px;min-width:0">'
-                f'<span style="font-size:14.5px;font-weight:700;color:{TEXT_PRIMARY};white-space:nowrap">DeepSeek</span>'
-                f'<span style="font-size:12px;color:{TEXT_SECONDARY};white-space:nowrap">deepseek official</span>'
-                f'</div>'
-                f'<span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;'
-                f'font-weight:600;padding:2px 10px;border-radius:999px;background:{status_bg};'
-                f'color:{dot_color};white-space:nowrap;flex-shrink:0">'
-                f'<span style="width:6px;height:6px;border-radius:50%;background:{dot_color}"></span>'
-                f'{status_text}</span></div>'
-                f'<div style="font-size:12px;color:{TEXT_SECONDARY};margin-bottom:4px">'
-                f'填入 API 密钥保存后将自动拉取可用模型供切换，仅保存在本机用户目录，无需重启。</div>'
-            )
-            key_val = st.text_input(
-                "API 密钥",
-                type="password",
-                key="p4_ds_key_input",
-                placeholder="输入 DeepSeek API Key（例如 sk-...）",
-            )
-            with st.expander("自定义设置（可选）", expanded=False):
-                st.text_input(
-                    "API 地址（官方默认）",
-                    value=LLM_API_URL,
-                    disabled=True,
-                    key="p4_ds_url_display",
-                )
-                manual_model = st.text_input(
-                    "手动指定模型（留空则保存后自动获取）",
-                    value="",
-                    key="p4_ds_model_input",
-                    placeholder=f"留空自动获取，默认 {_PREFERRED_DS_MODEL}",
-                )
-
-            if configured:
-                btn_save_col, btn_cancel_col = st.columns(2, gap="small")
-                with btn_save_col:
-                    if st.button("保存并获取模型", key="p4_ds_save_btn", width="stretch"):
-                        ok, msg = _save_deepseek_key(key_val, manual_model)
-                        if ok:
-                            st.session_state["p4_ds_editing"] = False
-                            st.session_state["p4_ds_feedback"] = ("success", msg)
-                            st.rerun()
-                        else:
-                            st.warning(msg)
-                with btn_cancel_col:
-                    if st.button("取消", key="p4_ds_cancel_btn", width="stretch"):
-                        st.session_state["p4_ds_editing"] = False
-                        st.rerun()
-            else:
-                if st.button("保存并获取模型", key="p4_ds_save_btn", width="stretch"):
-                    ok, msg = _save_deepseek_key(key_val, manual_model)
-                    if ok:
-                        st.session_state["p4_ds_editing"] = False
-                        st.session_state["p4_ds_feedback"] = ("success", msg)
-                        st.rerun()
-                    else:
-                        st.warning(msg)
-
-        fb = st.session_state.pop("p4_ds_feedback", None)
-        if fb:
-            kind, msg = fb
-            if kind == "success":
-                st.success(msg)
-            else:
-                st.info(msg)
 
 # ==========================
 # 环境能力分层状态卡片
@@ -844,9 +721,9 @@ if active_group_id is not None and len(active_items) >= 2:
 
         with q_left:
             with st.container(border=True, key="p4_quick_input_card"):
-                section_label("3. 快速合成（一句话）", "本地规则 A + DeepSeek B 混合解析")
+                section_label("3. 快速合成（一句话）")
                 st.caption(
-                    "直接描述底图、表情、光线或发色/衣色来源；明确指令纯本地零联网解析，口语描述可交由 DeepSeek 理解（原图不上传）。"
+                    "描述你想保留或替换的照片、表情、光线和颜色。"
                     "换发型或衣服款式请前往「5. 局部编辑 → 5.2 生成式重绘」。"
                 )
 
@@ -1009,9 +886,9 @@ if active_group_id is not None and len(active_items) >= 2:
                     "解析方式",
                     ["auto", "llm", "rule"],
                     format_func=lambda value: {
-                        "auto": "混合模式（规则优先）",
+                        "auto": "自动",
                         "llm": "DeepSeek 智能理解",
-                        "rule": "仅本地规则（离线）",
+                        "rule": "离线",
                     }[value],
                     horizontal=True,
                     key="compose_parse_mode",
@@ -1449,6 +1326,7 @@ if active_group_id is not None and len(active_items) >= 2:
                     0.05,
                     help="调高：更接近光线参考图的亮度与色温；调低：保留底图原光线；0 = 完全不改光线。",
                 )
+                p2.html('<div class="p4-slider-hint"><span>0.00（底图光线）</span><span>1.00（参考图光线）</span></div>')
                 feather = p3.slider(
                     "边缘羽化",
                     0,
@@ -1469,6 +1347,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         0.05,
                         help="调高：更多搬用参考图的眼睛表情；0 = 完全不动眼睛（建议保持 0）。",
                     )
+                    a1.html('<div class="p4-slider-hint"><span>0.00（底图眼睛）</span><span>1.00（表情参考图）</span></div>')
                     mouth_strength = a2.slider(
                         "嘴部强度",
                         0.0,
@@ -1477,6 +1356,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         0.05,
                         help="调高：越像参考图的嘴；1.0 = 尽量原样照搬；低于 0.2 牙齿易偏薄。",
                     )
+                    a2.html('<div class="p4-slider-hint"><span>0.00（底图嘴部）</span><span>1.00（表情参考图）</span></div>')
                     a3, a4 = st.columns(2, gap="small")
                     color_strength = a3.slider(
                         "颜色对齐强度",
@@ -1486,6 +1366,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         0.05,
                         help="调高：把贴过来的嘴色向底图肤色对齐；跨人时建议调高。",
                     )
+                    a3.html('<div class="p4-slider-hint"><span>0.00（参考图颜色）</span><span>1.00（底图肤色）</span></div>')
                     warp_strength = a4.slider(
                         "嘴型变形强度",
                         0.0,
@@ -1494,6 +1375,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         0.05,
                         help="调高：先把参考嘴拉向底图嘴型；同脸照搬保持 0。",
                     )
+                    a4.html('<div class="p4-slider-hint"><span>0.00（参考图嘴型）</span><span>1.00（底图嘴型）</span></div>')
 
                     blend_mode = st.selectbox(
                         "融合算法",

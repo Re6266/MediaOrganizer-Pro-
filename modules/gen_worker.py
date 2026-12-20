@@ -19,7 +19,7 @@ import time
 import numpy as np
 from PIL import Image, ImageFilter
 
-MODELS = os.environ.get("GEN_MODELS") or os.path.join(os.path.dirname(__file__), "..", "data", "redraw", "models")
+MODELS = os.environ.get("GEN_MODELS") or r"D:\ai-models"
 INPAINT_DIR = os.path.join(MODELS, "inpaint")
 IP_DIR = os.path.join(MODELS, "ipadapter")
 

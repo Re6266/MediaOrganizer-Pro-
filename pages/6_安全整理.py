@@ -238,6 +238,28 @@ with tab_execute:
 
 
 with tab_mark:
+    with st.container(border=True, key="p6_pending_recycle"):
+        section_label("待删照片", "来自重复检测与人工标记")
+        pending = safe_organizer.collect_organization_entries("pending_delete")
+        st.caption(f"待确认 {len(pending)} 张")
+        if pending:
+            st.dataframe([{"照片": e["file_name"], "路径": e["file_path"]} for e in pending],
+                         hide_index=True, width="stretch")
+            if st.button("生成回收站预览"):
+                st.session_state["p6_recycle_preview"] = safe_organizer.pending_recycle_preview()
+        preview = st.session_state.get("p6_recycle_preview", [])
+        if preview:
+            st.warning("确认后将移入系统回收站；已用于 AI 合成的照片会跳过。")
+            st.dataframe([{"照片": e["file_name"], "路径": e["file_path"],
+                           "保护": "已用于合成" if e["protected"] else ""} for e in preview],
+                         hide_index=True, width="stretch")
+            confirmed = st.checkbox("确认上述照片移入系统回收站", key="p6_recycle_confirm")
+            if st.button("统一移入回收站", type="primary", disabled=not confirmed):
+                st.session_state["p6_recycle_results"] = safe_organizer.execute_pending_recycle(preview, confirmed=True)
+                st.session_state.pop("p6_recycle_preview", None)
+                st.rerun()
+        if st.session_state.get("p6_recycle_results"):
+            st.dataframe(st.session_state["p6_recycle_results"], hide_index=True, width="stretch")
     with st.container(key="p6_card_mark"):
         section_label("照片组人工处置标记")
         manual_groups = list_manual_groups()
@@ -269,7 +291,7 @@ with tab_mark:
                 new_value = _DISPOSITION_LABELS[picked]
                 if new_value != current_value:
                     try:
-                        set_group_item_disposition(chosen_group["group_id"], media_id, new_value)
+                        safe_organizer.set_media_disposition(media_id, new_value)
                         st.toast(f"已更新 {member['file_name']} 的标记：{picked}")
                     except ValueError as exc:
                         st.error(str(exc))

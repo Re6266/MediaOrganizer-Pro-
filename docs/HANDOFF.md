@@ -149,6 +149,8 @@
 
 # 翡翠极光 UI 恢复与修复合并（2026-12-18，分支 `feat/emerald-with-fixes`）
 
+- 后续交互优化：照片组卡片、分页、搜索、推荐转自定义后隐藏、照片组解散与回收站确认；AI 合成仅展示 DeepSeek 配置状态，密钥通过 .env 配置，融合参数说明在交互时显示。生成式重绘兼容旧版 D 盘环境及模型目录，便携包和显式环境变量仍可使用。
+
 - 基于 `main`（`f8d9e4b`，含第 7、8 周全部功能）新建独立分支，完整保留翡翠极光主题（薄荷流光画布、果冻绿胶囊、3D 玻璃 KPI、小助手与松林花海侧栏），不引入扁平暖米白换皮。
 - 恢复第 7 周合并时意外回退的 `pages/2_重复检测.py`（955 行翡翠极光版，默认阈值 15，消除 `dedup_threshold` 告警）与 `pages/3_媒体浏览与照片组.py`（翡翠毛玻璃卡片 + 视频详情播放 + 融合第 8 周分页与缩略图列数控件）；补齐 `WORKFLOW_STEPS` 第 6 步「安全整理」。
 - 从 `origin/delivery/ui-cpu-redraw-20261218` 精准合入功能与测试修复：`modules/region_transfer.py`（修复纯色背景残留原底色）、`modules/gen_worker.py` & `modules/generative_edit.py`（离线相对路径与 CPU 重绘兜底）、`pages/4_AI合成.py`（默认重绘步数 15 与计时提示）、`pages/6_安全整理.py`（默认改为复制副本 + 6 步流程条）、`tests/test_fidelity.py` & `tests/test_region_transfer.py`（测试断言与路径修正）。

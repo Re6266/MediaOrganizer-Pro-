@@ -100,12 +100,14 @@ def collect_organization_entries(scope: str = "all") -> list[dict]:
     """
     init_database()
     with closing(get_connection()) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS media_dispositions (media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE, disposition TEXT NOT NULL)")
         rows = conn.execute(
             """
             SELECT m.id AS media_id, m.file_path, m.file_name,
                    m.file_size, m.is_generated,
-                   (SELECT pgi.disposition FROM photo_group_items pgi
-                    WHERE pgi.media_id = m.id LIMIT 1) AS disposition,
+                   COALESCE((SELECT d.disposition FROM media_dispositions d WHERE d.media_id=m.id),
+                       (SELECT pgi.disposition FROM photo_group_items pgi WHERE pgi.media_id=m.id
+                        AND pgi.disposition!='unset' ORDER BY CASE pgi.disposition WHEN 'keep' THEN 0 ELSE 1 END LIMIT 1)) AS disposition,
                    (SELECT up.selection_status FROM user_preferences up
                     WHERE up.media_id = m.id LIMIT 1) AS preference_status
             FROM media m
@@ -126,6 +128,56 @@ def collect_organization_entries(scope: str = "all") -> list[dict]:
     if scope == "keep":
         return [entry for entry in entries if entry["disposition"] == "keep"]
     raise ValueError(f"不支持的整理范围：{scope}")
+
+
+def set_media_disposition(media_id, disposition):
+    if disposition not in ("unset", "keep", "delete"):
+        raise ValueError("无效的处理标记")
+    init_database()
+    with closing(get_connection()) as conn, conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS media_dispositions (media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE, disposition TEXT NOT NULL)")
+        conn.execute("INSERT INTO media_dispositions VALUES (?,?) ON CONFLICT(media_id) DO UPDATE SET disposition=excluded.disposition", (media_id, disposition))
+        conn.execute("UPDATE photo_group_items SET disposition=? WHERE media_id=?", (disposition, media_id))
+
+
+def get_media_disposition(media_id):
+    return next((e["disposition"] for e in collect_organization_entries() if e["media_id"] == media_id), "unset")
+
+
+def pending_recycle_preview():
+    entries = collect_organization_entries("pending_delete")
+    with closing(get_connection()) as conn:
+        protected = {r[0] for r in conn.execute("SELECT DISTINCT media_id FROM composition_sources")}
+    return [{**e, "source_hash": calculate_sha256(e["file_path"]),
+             "protected": e["media_id"] in protected} for e in entries]
+
+
+def execute_pending_recycle(preview, *, confirmed=False):
+    from send2trash import send2trash
+    from database import delete_media_by_id
+    if not confirmed:
+        raise ValueError("请先确认待删清单")
+    results = []
+    for entry in preview:
+        mid, path = entry["media_id"], Path(entry["file_path"])
+        try:
+            current = next((e for e in collect_organization_entries("pending_delete") if e["media_id"] == mid), None)
+            with closing(get_connection()) as conn:
+                protected = conn.execute("SELECT 1 FROM composition_sources WHERE media_id=?", (mid,)).fetchone()
+            if protected or entry["protected"]:
+                raise ValueError("已用于 AI 合成的来源照片受到保护")
+            if not current or current["file_path"] != str(path) or not path.is_absolute() or not path.is_file():
+                raise ValueError("标记或文件路径已变化")
+            if not entry["source_hash"] or calculate_sha256(path) != entry["source_hash"]:
+                raise ValueError("文件内容已变化，请重新预览")
+            send2trash(str(path))
+            delete_media_by_id(mid)
+            status, message = "success", "已移入系统回收站"
+        except Exception as exc:
+            status, message = "failed", str(exc)
+        add_operation_log("recycle", str(path), status, message)
+        results.append({"文件": entry["file_name"], "状态": status, "说明": message})
+    return results
 
 
 # ==========================

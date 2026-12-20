@@ -32,6 +32,12 @@ _runtime_python = _bundle / "runtime" / "python.exe"
 if not _runtime_python.is_file():
     _runtime_python = _runtime_root / "runtime" / "Scripts" / "python.exe"
 _runtime_models = _bundle / "models" if (_bundle / "models").is_dir() else _runtime_root / "models"
+_legacy_python = Path(r"D:\ai-genenv\Scripts\python.exe")
+_legacy_models = Path(r"D:\ai-models")
+if not _runtime_python.is_file():
+    _runtime_python = _legacy_python
+if not (_runtime_models / "inpaint" / "model_index.json").is_file():
+    _runtime_models = _legacy_models
 GEN_PYTHON = Path(os.environ.get("GEN_PYTHON") or (
     _runtime_python
 ))
