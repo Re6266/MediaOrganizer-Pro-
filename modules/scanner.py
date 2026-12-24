@@ -44,6 +44,13 @@ def scan_files(paths, *, incremental=False, record_history=False, folder=None, d
             summary TEXT, started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             finished_at TEXT
         )''')
+        if track:
+            conn.execute(
+                '''UPDATE scan_logs SET status='aborted', finished_at=CURRENT_TIMESTAMP,
+                   summary=COALESCE(summary, ?) WHERE status='running' ''',
+                (json.dumps({'aborted': True, 'note': '上次扫描未正常结束（进程退出或页面关闭）'},
+                            ensure_ascii=False),),
+            )
         run_id = conn.execute(
             "INSERT INTO scan_logs (folder,mode,status,selected_count) VALUES (?,?,?,?)",
             (folder, 'incremental' if incremental else 'full', 'running', len(paths)),

@@ -18,6 +18,9 @@ import numpy as np
 
 MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "face_landmarker.task"
 
+# 单张照片最多同时检测的人脸数（合影场景常见 2~10 人；可按需调大）。
+MAX_FACES = 10
+
 _LANDMARKER = None
 _INIT_FAILED = False
 
@@ -61,7 +64,7 @@ def _get_landmarker():
                 model_asset_buffer=MODEL_PATH.read_bytes()
             ),
             running_mode=vision.RunningMode.IMAGE,
-            num_faces=1,
+            num_faces=MAX_FACES,
         )
         _LANDMARKER = vision.FaceLandmarker.create_from_options(options)
         return _LANDMARKER
@@ -90,8 +93,69 @@ def _box_from_indices(
     )
 
 
+def _landmark_to_region(lm, width: int, height: int) -> dict:
+    """把单张脸的关键点列表转成统一结构（像素坐标 + 脸/眼/嘴包围框）。"""
+    points = [(int(p.x * width), int(p.y * height)) for p in lm]
+    return {
+        "source": "mediapipe",
+        "count": len(points),
+        "points": points,
+        "face": _box_from_indices(lm, FACE_OVAL, width, height, 0.10, 0.10),
+        "eyes": _box_from_indices(
+            lm, LEFT_EYE + RIGHT_EYE, width, height, 0.35, 0.55
+        ),
+        "mouth": _box_from_indices(lm, MOUTH, width, height, 0.25, 0.35),
+    }
+
+
+def _face_regions_from_landmarks(face_landmarks, width: int, height: int) -> list[dict]:
+    """把多张脸的关键点转换为结果列表，按人脸框从左到右排序（合影左→右匹配）。"""
+    regions = [_landmark_to_region(lm, width, height) for lm in face_landmarks]
+    regions.sort(key=lambda r: r["face"][0] + r["face"][2])
+    return regions
+
+
+def _primary_face(regions: list[dict]) -> dict | None:
+    """从多张脸中选主脸：面积最大者（与旧版 num_faces=1 的默认结果一致）。"""
+    if not regions:
+        return None
+    return max(
+        regions,
+        key=lambda r: (r["face"][2] - r["face"][0]) * (r["face"][3] - r["face"][1]),
+    )
+
+
+def detect_face_landmarks(image: np.ndarray) -> list[dict]:
+    """检测照片中的多张人脸关键点，按从左到右返回；不可用时返回空列表。
+
+    每项结构同旧版 detect_landmarks() 的返回值：
+    {"source", "count", "points", "face", "eyes", "mouth"}。
+    """
+    landmarker = _get_landmarker()
+    if landmarker is None:
+        return []
+
+    try:
+        import mediapipe as mp
+
+        height, width = image.shape[:2]
+        rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+        result = landmarker.detect(mp_image)
+    except Exception:
+        return []
+
+    if not result.face_landmarks:
+        return []
+
+    return _face_regions_from_landmarks(result.face_landmarks, width, height)
+
+
 def detect_landmarks(image: np.ndarray) -> dict | None:
-    """检测人脸关键点，返回结构化区域；不可用时返回 None。
+    """检测主脸关键点（面积最大的一张），返回结构化区域；不可用时返回 None。
+
+    单脸照片行为与旧版一致；多人合影只返回主脸，需要全部人脸请用
+    detect_face_landmarks()。
 
     返回：
         {
@@ -103,33 +167,4 @@ def detect_landmarks(image: np.ndarray) -> dict | None:
           "mouth": (x1, y1, x2, y2),
         }
     """
-    landmarker = _get_landmarker()
-    if landmarker is None:
-        return None
-
-    try:
-        import mediapipe as mp
-
-        height, width = image.shape[:2]
-        rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-        result = landmarker.detect(mp_image)
-    except Exception:
-        return None
-
-    if not result.face_landmarks:
-        return None
-
-    lm = result.face_landmarks[0]
-    points = [(int(p.x * width), int(p.y * height)) for p in lm]
-
-    return {
-        "source": "mediapipe",
-        "count": len(points),
-        "points": points,
-        "face": _box_from_indices(lm, FACE_OVAL, width, height, 0.10, 0.10),
-        "eyes": _box_from_indices(
-            lm, LEFT_EYE + RIGHT_EYE, width, height, 0.35, 0.55
-        ),
-        "mouth": _box_from_indices(lm, MOUTH, width, height, 0.25, 0.35),
-    }
+    return _primary_face(detect_face_landmarks(image))

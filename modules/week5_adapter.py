@@ -144,12 +144,48 @@ def validate_group_media_items(items: list[dict]) -> tuple[list[dict], list[dict
     return valid, invalid
 
 
+def _find_review_group_by_members(media_ids: list[int]) -> int | None:
+    """按成员集合查找已存在的未解散 review 人工组；有多个时返回最早创建的组。"""
+    target = {int(item) for item in media_ids}
+    if len(target) < 2:
+        return None
+    init_database()
+    with closing(get_connection()) as conn:
+        rows = conn.execute(
+            "SELECT i.group_id, i.media_id FROM photo_group_items i "
+            "JOIN photo_groups g ON g.group_id = i.group_id "
+            "WHERE g.group_type = 'review' ORDER BY i.group_id ASC"
+        ).fetchall()
+    buckets: dict[int, set[int]] = {}
+    for row in rows:
+        buckets.setdefault(int(row["group_id"]), set()).add(int(row["media_id"]))
+    for group_id in sorted(buckets):
+        if buckets[group_id] == target:
+            return group_id
+    return None
+
+
+def find_existing_manual_group(detected_group: dict) -> int | None:
+    """查找候选组此前已转换出的人工组；仅按可用于合成的有效成员集合匹配。"""
+    valid, _ = validate_group_media_items(detected_group.get("members", []))
+    media_ids = sorted({int(item["id"]) for item in valid if item.get("id") is not None})
+    return _find_review_group_by_members(media_ids)
+
+
 def ensure_manual_group_from_detected(detected_group: dict, *, group_name: str | None = None) -> int:
-    """把第 3/4 周检测候选组显式转换为一条可参与合成的 photo_groups 记录。"""
+    """把第 3/4 周检测候选组显式转换为一条可参与合成的 photo_groups 记录。
+
+    同一候选组（有效成员集合一致）此前已转换且对应人工组未解散时，直接复用已有组 ID，
+    避免重复点击转换按钮不断累积同名人工组；成员集合变化或原组已解散时才新建。
+    """
     valid, _ = validate_group_media_items(detected_group.get("members", []))
     media_ids = sorted({int(item["id"]) for item in valid if item.get("id") is not None})
     if len(media_ids) < 2:
         raise ValueError("该候选组内有效的可用原始图片不足 2 张，无法转为合成照片组")
+
+    existing_id = _find_review_group_by_members(media_ids)
+    if existing_id is not None:
+        return existing_id
 
     target_name = (
         (group_name or "").strip()

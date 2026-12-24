@@ -19,6 +19,7 @@ from modules.duplicate_detector import find_duplicate_files
 from modules.media_library import create_manual_group, list_media
 from modules.similarity_detector import calculate_hash_distance, find_similar_images
 from modules.similarity_group import group_similar_images
+from modules.safe_organizer import get_media_disposition, set_media_disposition, sync_keep_mark
 from modules.user_preferences import (
     SELECTION_KEEP,
     SELECTION_UNSET,
@@ -60,6 +61,15 @@ FILTER_OPTIONS: list[str] = [
     "高度相似",
     "待人工确认",
 ]
+
+
+def _is_media_kept(media_id: int, pref: dict | None = None) -> bool:
+    """照片是否已被标记为「保留」（兼容旧数据只写在选片偏好的情况）。"""
+    pref = pref if pref is not None else get_media_preference(int(media_id))
+    return (
+        pref.get("selection_status") == SELECTION_KEEP
+        or get_media_disposition(int(media_id)) == "keep"
+    )
 
 
 def _pick_best_member(members: list[dict]) -> dict:
@@ -354,12 +364,21 @@ def _open_compare_dialog(group: dict) -> None:
         f'{semantic_badge_html(f"共 {len(members)} 张照片", "neutral")}'
         f'</div>'
     )
-    from modules.safe_organizer import get_media_disposition, set_media_disposition
     st.caption("标记保留或待删，待删照片将在安全整理中统一确认。")
-    retained = {int(member["id"]) for member in members
-                if get_media_disposition(int(member["id"])) == "keep"
-                or (get_media_disposition(int(member["id"])) == "unset"
-                    and get_media_preference(int(member["id"])).get("selection_status") == SELECTION_KEEP)}
+    stale_ids = {
+        int(m["id"])
+        for m in members
+        if not Path(str(m.get("file_path") or "")).is_file()
+    }
+    if stale_ids:
+        st.warning(
+            f"本组有 {len(stale_ids)} 张原文件已失效（已删除或移动），建议重新检测后再决定保留 / 待删。"
+        )
+    retained = {
+        int(member["id"])
+        for member in members
+        if _is_media_kept(int(member["id"]), get_media_preference(int(member["id"])))
+    }
     remaining = [int(member["id"]) for member in members if int(member["id"]) not in retained]
     notice_key = f"cmp_batch_notice_{group['uid']}"
     if st.session_state.get(notice_key):
@@ -384,7 +403,10 @@ def _open_compare_dialog(group: dict) -> None:
         for col, member in zip(cols, members[row_start : row_start + cols_per_row]):
             mid = int(member["id"])
             pref = get_media_preference(mid)
-            is_kept = pref.get("selection_status") == SELECTION_KEEP
+            disposition = get_media_disposition(mid)
+            if disposition == "unset" and pref.get("selection_status") == SELECTION_KEEP:
+                disposition = "keep"  # 兼容旧数据：仅选片偏好写了保留
+            is_kept = disposition == "keep"
             is_best = mid == best_id
             with col:
                 with st.container(border=True):
@@ -407,8 +429,10 @@ def _open_compare_dialog(group: dict) -> None:
                         badges.append(semantic_badge_html("最佳画质推荐", "best"))
                     if is_kept:
                         badges.append(semantic_badge_html("已标记保留", "green"))
-                    if get_media_disposition(mid) == "delete":
+                    if disposition == "delete":
                         badges.append(semantic_badge_html("待删", "amber"))
+                    if mid in stale_ids:
+                        badges.append(semantic_badge_html("原文件已失效", "amber"))
                     if badges:
                         st.html(
                             f'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0">'
@@ -427,14 +451,16 @@ def _open_compare_dialog(group: dict) -> None:
                         else ""
                     )
                     st.caption(f"{dims} · {format_file_size(member.get('file_size'))}{q_txt}")
-                    disposition = get_media_disposition(mid)
                     picked = st.radio("整理标记", ["unset", "keep", "delete"],
                                       index=["unset", "keep", "delete"].index(disposition),
                                       format_func={"unset": "未标记", "keep": "保留", "delete": "待删"}.get,
                                       horizontal=True, key=f"cmp_disposition_{group['uid']}_{mid}")
                     if picked != disposition:
                         set_media_disposition(mid, picked)
-                        set_media_preference(mid, selection_status=SELECTION_KEEP if picked == "keep" else SELECTION_UNSET)
+                        set_media_preference(
+                            mid,
+                            selection_status=SELECTION_KEEP if picked == "keep" else SELECTION_UNSET,
+                        )
                         st.rerun(scope="fragment")
 
 
@@ -454,7 +480,7 @@ def _on_toggle_group_select(uid: str) -> None:
 
 @st.fragment(key="dedup_batch_toolbar")
 def _render_batch_toolbar_fragment() -> None:
-    """工具栏右侧：导出清单 + 果冻绿「一键智能最佳 ✨」按钮。"""
+    """工具栏右侧：导出清单 + 「一键智能最佳 ✨」+ 「一键标其余待删」。"""
     visible_groups: list[dict] = st.session_state.get("_dedup_visible_groups", [])
     visible_uids = {g["uid"] for g in visible_groups}
     selected_uids: set[str] = {
@@ -505,8 +531,69 @@ def _render_batch_toolbar_fragment() -> None:
         ):
             for grp in target_groups:
                 best_id = int(grp["best_member"]["id"])
-                set_media_preference(best_id, selection_status=SELECTION_KEEP)
+                sync_keep_mark(best_id, True)
             st.toast(f"已为 {len(target_groups)} 组标记最佳照片为「保留」")
+            st.rerun(scope="app")
+
+        mark_delete_label = (
+            f"一键标其余待删 ({len(selected_uids)})"
+            if selected_uids
+            else "一键标其余待删"
+        )
+        if st.button(
+            mark_delete_label,
+            icon=":material/delete_sweep:",
+            disabled=not target_groups,
+            key="dedup_batch_mark_delete",
+            width="content",
+            help=(
+                "只处理已经标记「保留最优」的分组：把该组其余照片标为待删。"
+                "尚未标记保留最优的分组会跳过并给出提示，不会误标。"
+            ),
+        ):
+            marked_count = 0
+            processed_groups = 0
+            skipped_titles: list[str] = []
+            for grp in target_groups:
+                best_id = int(grp["best_member"]["id"])
+                best_pref = prefs_map.get(best_id) or {}
+                if not _is_media_kept(best_id, best_pref):
+                    skipped_titles.append(grp["short_title"])
+                    continue
+                if get_media_disposition(best_id) != "keep":
+                    set_media_disposition(best_id, "keep")
+                for member in grp["members"]:
+                    mid = int(member["id"])
+                    if mid == best_id:
+                        continue
+                    set_media_disposition(mid, "delete")
+                    member_pref = prefs_map.get(mid) or {}
+                    if member_pref.get("selection_status") == SELECTION_KEEP:
+                        set_media_preference(mid, selection_status=SELECTION_UNSET)
+                    marked_count += 1
+                processed_groups += 1
+
+            if skipped_titles:
+                skipped_text = "、".join(skipped_titles[:3])
+                if len(skipped_titles) > 3:
+                    skipped_text += f" 等 {len(skipped_titles)} 组"
+                if processed_groups:
+                    notice = (
+                        f"已将其余 {marked_count} 张照片标为待删；"
+                        f"以下分组尚未标记保留最优，已跳过：{skipped_text}。"
+                        "请先点「保留最优」或「一键智能最佳」后再标待删。"
+                    )
+                else:
+                    notice = (
+                        f"以下分组尚未标记保留最优，本次未标记任何待删：{skipped_text}。"
+                        "请先点「保留最优」或「一键智能最佳」。"
+                    )
+                st.session_state["dedup_disposition_notice"] = ("warning", notice)
+            else:
+                st.session_state["dedup_disposition_notice"] = (
+                    "success",
+                    f"已将其余 {marked_count} 张照片标为待删，可前往「安全整理」查看待清理清单。",
+                )
             st.rerun(scope="app")
 
 
@@ -517,6 +604,9 @@ def _render_group_row_fragment(group: dict) -> None:
     members = group["members"]
     best = group["best_member"]
     best_id = int(best["id"])
+    stale_count = sum(
+        1 for m in members if not Path(str(m.get("file_path") or "")).is_file()
+    )
 
     member_ids = [int(m["id"]) for m in members]
     prefs_map = get_preferences_map(member_ids)
@@ -586,6 +676,11 @@ def _render_group_row_fragment(group: dict) -> None:
 
         with col_head:
             badge_html_str = semantic_badge_html(group["kind_badge"], group["kind_tone"])
+            stale_pill = (
+                semantic_badge_html(f"原文件已失效 {stale_count} 项", "amber")
+                if stale_count
+                else ""
+            )
             kept_pill = (
                 f'<div style="margin-top:6px">{semantic_badge_html("✓ 已选定最优", "best")}</div>'
                 if kept_ids
@@ -597,6 +692,7 @@ def _render_group_row_fragment(group: dict) -> None:
                 f'<span style="font-size:16px;font-weight:700;color:{TEXT_PRIMARY};white-space:nowrap">'
                 f'{html.escape(group["short_title"])}</span>'
                 f'{badge_html_str}'
+                f'{stale_pill}'
                 f'</div>'
                 f'<div style="font-size:13.5px;color:{TEXT_SECONDARY}">'
                 f'可释放空间：<b style="color:{TEXT_PRIMARY};font-variant-numeric:tabular-nums">'
@@ -647,7 +743,7 @@ def _render_group_row_fragment(group: dict) -> None:
                     width="content",
                 ):
                     next_status = SELECTION_UNSET if best_kept else SELECTION_KEEP
-                    set_media_preference(best_id, selection_status=next_status)
+                    sync_keep_mark(best_id, next_status == SELECTION_KEEP)
                     st.toast(
                         f"已取消保留 {best['file_name']}"
                         if best_kept
@@ -1031,7 +1127,7 @@ if not available:
 # ==========================
 
 with st.container(border=True, key="dedup_toolbar_card"):
-    bar_left, bar_right = st.columns([3.0, 2.2], vertical_alignment="center", gap="medium")
+    bar_left, bar_right = st.columns([2.7, 2.5], vertical_alignment="center", gap="medium")
     with bar_left:
         raw_filter = st.segmented_control(
             "按检测类型筛选重复组",
@@ -1057,6 +1153,14 @@ with st.container(border=True, key="dedup_toolbar_card"):
 
     with bar_right:
         _render_batch_toolbar_fragment()
+
+disposition_notice = st.session_state.pop("dedup_disposition_notice", None)
+if disposition_notice:
+    notice_level, notice_message = disposition_notice
+    if notice_level == "warning":
+        st.warning(notice_message)
+    else:
+        st.success(notice_message)
 
 if not all_groups:
     if has_completed_run:

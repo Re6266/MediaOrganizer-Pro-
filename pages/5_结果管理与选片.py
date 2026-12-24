@@ -2086,6 +2086,8 @@ with tab_prefs:
                         state_tags.append("✓ 保留")
                     elif entry["selection_status"] == SELECTION_IGNORE:
                         state_tags.append("忽略")
+                    if entry.get("file_path") and not Path(entry["file_path"]).is_file():
+                        state_tags.append("原文件已失效")
                     right_badge = (
                         _corner_badge(" · ".join(state_tags), tone="light", side="right")
                         if state_tags

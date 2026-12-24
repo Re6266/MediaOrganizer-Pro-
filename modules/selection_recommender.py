@@ -41,11 +41,45 @@ FACE_RATIO_OVER = 0.30
 
 
 def _default_detector():
-    """OpenCV 自带的 Haar 正脸检测器；模型缺失或运行环境不支持时退化为"检测不到"。
+    """默认人脸检测器：优先随仓库分发的 YuNet（ONNX），其次旧版 Haar 级联。
 
-    OpenCV 5.x 已移除旧的 CascadeClassifier 接口，此时直接返回空检测，
-    由调用方按"未检测到人脸"处理，而不是抛 AttributeError 中断选片。
+    OpenCV 5.x 移除了旧的 CascadeClassifier 接口；两种检测器都不可用时
+    退化为"检测不到"，由调用方按"未检测到人脸"处理，不抛异常中断选片。
     """
+    model_path = None
+    for candidate in (
+        Path(__file__).resolve().parent.parent / "models" / "face_detection_yunet_2023mar.onnx",
+        Path("models/face_detection_yunet_2023mar.onnx"),
+    ):
+        if candidate.is_file():
+            model_path = candidate
+            break
+
+    if hasattr(cv2, "FaceDetectorYN") and model_path is not None:
+        try:
+            yunet = cv2.FaceDetectorYN.create(str(model_path), "", (320, 320), 0.6, 0.3, 5000)
+        except Exception:
+            yunet = None
+        if yunet is not None:
+            def detect_yunet(gray):
+                image = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR) if gray.ndim == 2 else gray
+                height, width = image.shape[:2]
+                if height < 20 or width < 20:
+                    return []
+                try:
+                    yunet.setInputSize((width, height))
+                    _, faces = yunet.detect(image)
+                except Exception:
+                    return []
+                if faces is None:
+                    return []
+                return [
+                    (int(row[0]), int(row[1]), int(row[2]), int(row[3]))
+                    for row in faces
+                ]
+
+            return detect_yunet
+
     if not hasattr(cv2, "CascadeClassifier") or not hasattr(cv2, "data"):
         return lambda gray: []
 

@@ -273,10 +273,21 @@ with st.expander("最近扫描记录"):
     for run in runs:
         summary = json.loads(run["summary"]) if run["summary"] else None
         label = "增量扫描" if run["mode"] == "incremental" else "强制重扫"
-        st.write(f"#{run['id']} · {label} · {run['started_at']} UTC")
+        status_cn = {
+            "running": "未结束",
+            "aborted": "已中断",
+            "completed": "完成",
+            "completed_with_errors": "部分失败",
+        }.get(run["status"], run["status"])
+        st.write(f"#{run['id']} · {label} · {status_cn} · {run['started_at']} UTC")
         st.caption(run["folder"] or "所选文件")
-        if summary is None:
-            st.caption("尚无结束记录。若前次进程已退出，可重扫同一目录，已提交的索引会被复用。")
+        if run["status"] == "aborted":
+            st.caption(
+                "上次扫描未正常结束（进程退出或页面关闭），已记为已中断；"
+                "已入库的记录保留，重扫同一目录时会跳过未变化的文件。"
+            )
+        elif summary is None:
+            st.caption("扫描进行中。若页面已关闭或进程退出，下次开始扫描时该条记录会记为已中断。")
         else:
             st.caption(f"成功 {summary['success']} · 跳过 {summary['skipped']} · 失败 {summary['failed']}")
             for error in summary["errors"]:

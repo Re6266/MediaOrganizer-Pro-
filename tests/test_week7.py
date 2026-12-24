@@ -24,6 +24,12 @@ from modules.safe_organizer import (
     OP_COPY,
     OP_MOVE,
 )
+from modules.user_preferences import (
+    SELECTION_KEEP,
+    SELECTION_UNSET,
+    get_media_preference,
+    set_media_preference,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -326,6 +332,127 @@ class CollectEntriesTests(Week7TestBase):
                         for row in database.get_group_dispositions(group_id)}
         self.assertEqual(dispositions[id_b], "delete")
         self.assertEqual(dispositions[id_a], "unset")
+
+    def test_keep_scope_falls_back_to_legacy_preference_keep(self):
+        id_a, _ = self.create_image("legacy_keep.jpg")
+        id_b, _ = self.create_image("legacy_other.jpg", color=(130, 170, 100))
+        set_media_preference(id_a, selection_status=SELECTION_KEEP)
+        self.assertEqual(safe_organizer.get_media_disposition(id_a), "unset")
+
+        keep_entries = safe_organizer.collect_organization_entries("keep")
+        self.assertEqual([e["media_id"] for e in keep_entries], [id_a])
+        self.assertEqual(
+            [e["media_id"] for e in safe_organizer.collect_organization_entries("pending_delete")],
+            [],
+        )
+        self.assertNotEqual(id_a, id_b)
+
+    def test_sync_keep_mark_updates_both_stores_and_preserves_delete(self):
+        id_a, _ = self.create_image("sync_a.jpg")
+        id_b, _ = self.create_image("sync_b.jpg", color=(130, 170, 100))
+
+        safe_organizer.sync_keep_mark(id_a, True)
+        self.assertEqual(get_media_preference(id_a)["selection_status"], SELECTION_KEEP)
+        self.assertEqual(safe_organizer.get_media_disposition(id_a), "keep")
+
+        safe_organizer.sync_keep_mark(id_a, False)
+        self.assertEqual(get_media_preference(id_a)["selection_status"], SELECTION_UNSET)
+        self.assertEqual(safe_organizer.get_media_disposition(id_a), "unset")
+
+        # 取消保留不应把用户手动标记的待删覆盖成未设置
+        safe_organizer.set_media_disposition(id_b, "delete")
+        safe_organizer.sync_keep_mark(id_b, False)
+        self.assertEqual(get_media_preference(id_b)["selection_status"], SELECTION_UNSET)
+        self.assertEqual(safe_organizer.get_media_disposition(id_b), "delete")
+
+
+class DedupPageDispositionTests(Week7TestBase):
+    def _seed_two_duplicate_groups(self):
+        from modules import detection_storage
+
+        a1, pa1 = self.create_image("dup_a1.jpg", color=(255, 0, 0), size=(100, 80))
+        a2, pa2 = self.create_image("dup_a2.jpg", color=(250, 0, 0), size=(80, 60))
+        b1, pb1 = self.create_image("dup_b1.jpg", color=(0, 255, 0), size=(100, 80))
+        b2, pb2 = self.create_image("dup_b2.jpg", color=(0, 250, 0), size=(80, 60))
+        detection_storage.save_detection_results(
+            {
+                "hashes": {
+                    str(pa1): "hash-g1", str(pa2): "hash-g1",
+                    str(pb1): "hash-g2", str(pb2): "hash-g2",
+                },
+                "groups": [
+                    {"hash": "hash-g1", "files": [str(pa1), str(pa2)]},
+                    {"hash": "hash-g2", "files": [str(pb1), str(pb2)]},
+                ],
+            },
+            {"hashes": {}, "pairs": []},
+            [],
+        )
+        return a1, a2, b1, b2
+
+    def test_bulk_mark_delete_skips_groups_without_keep_and_syncs_kept_group(self):
+        a1, a2, b1, b2 = self._seed_two_duplicate_groups()
+        # 模拟旧数据：最优照片只在选片偏好写了保留，disposition 尚未同步
+        set_media_preference(a1, selection_status=SELECTION_KEEP)
+
+        at = AppTest.from_file(
+            str(PROJECT_ROOT / "pages" / "2_重复检测.py"), default_timeout=20
+        ).run()
+        self.assertFalse(at.exception)
+
+        delete_btn = [b for b in at.button if (b.key or "") == "dedup_batch_mark_delete"]
+        self.assertEqual(len(delete_btn), 1)
+        delete_btn[0].click().run()
+        self.assertFalse(at.exception)
+
+        # 已有保留最优的分组：最佳同步 disposition=keep，其余标待删
+        self.assertEqual(safe_organizer.get_media_disposition(a1), "keep")
+        self.assertEqual(safe_organizer.get_media_disposition(a2), "delete")
+        self.assertEqual(get_media_preference(a1)["selection_status"], SELECTION_KEEP)
+        self.assertEqual(get_media_preference(a2)["selection_status"], SELECTION_UNSET)
+        # 未标记保留最优的分组：整组保持未标记，仅做提示
+        self.assertEqual(safe_organizer.get_media_disposition(b1), "unset")
+        self.assertEqual(safe_organizer.get_media_disposition(b2), "unset")
+        self.assertTrue(any("已跳过" in w.value for w in at.warning))
+
+        self.assertEqual(
+            [e["media_id"] for e in safe_organizer.collect_organization_entries("pending_delete")],
+            [a2],
+        )
+        self.assertEqual(
+            [e["media_id"] for e in safe_organizer.collect_organization_entries("keep")],
+            [a1],
+        )
+
+    def test_batch_keep_best_then_mark_remaining_delete(self):
+        a1, a2, b1, b2 = self._seed_two_duplicate_groups()
+
+        at = AppTest.from_file(
+            str(PROJECT_ROOT / "pages" / "2_重复检测.py"), default_timeout=20
+        ).run()
+        keep_btn = [b for b in at.button if (b.key or "") == "dedup_batch_keep_best"]
+        self.assertEqual(len(keep_btn), 1)
+        keep_btn[0].click().run()
+        self.assertFalse(at.exception)
+
+        for best_id in (a1, b1):
+            self.assertEqual(safe_organizer.get_media_disposition(best_id), "keep")
+            self.assertEqual(get_media_preference(best_id)["selection_status"], SELECTION_KEEP)
+
+        delete_btn = [b for b in at.button if (b.key or "") == "dedup_batch_mark_delete"]
+        delete_btn[0].click().run()
+        self.assertFalse(at.exception)
+
+        self.assertEqual(
+            sorted(e["media_id"] for e in safe_organizer.collect_organization_entries("pending_delete")),
+            sorted([a2, b2]),
+        )
+        self.assertEqual(
+            sorted(e["media_id"] for e in safe_organizer.collect_organization_entries("keep")),
+            sorted([a1, b1]),
+        )
+        self.assertFalse(any("已跳过" in w.value for w in at.warning))
+        self.assertTrue(any("已将其余" in s.value for s in at.success))
 
 
 class Page6SmokeTest(Week7TestBase):

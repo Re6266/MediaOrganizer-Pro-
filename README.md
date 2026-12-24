@@ -1,6 +1,6 @@
 # MediaOrganizer-Pro
 
-> **当前版本：`v1.0.0` 正式版** · [下载 Windows x64 桌面安装包（Setup.exe / 免安装 ZIP）](https://github.com/Re6266/MediaOrganizer-Pro-/releases/tag/v1.0.0) · [第八周交付索引](docs/验收交付/00-交付索引.md) · [部署说明](docs/验收交付/05-部署说明.md)
+> **当前版本：`v1.0.0` 正式版** · [下载 Windows x64 桌面安装包（Setup.exe / 免安装 ZIP）](https://github.com/Re6266/MediaOrganizer-Pro-/releases/tag/v1.0.0) · [第八周交付索引](验收交付相关文档/00-交付索引.md) · [部署说明](验收交付相关文档/05-部署说明.md)
 
 面向个人本地相册与摄影整理的一站式媒体管理工作台，覆盖 **本地增量扫描 → 重复与相似检测 → 照片浏览与分组 → 本地 AI 合成 → 结果版本追踪与选片导出 → 安全整理与操作日志** 完整 6 步工作流。所有扫描、查重、评分与基础合成均在本机离线完成，**原始媒体文件全程只读、绝不自动删除或静默覆盖**。
 
@@ -14,7 +14,7 @@
 | 第 5 周 | 任昕洁 | AI 合成核心链：`ai_analyzer`、`group_composition`、`command_parser`、`llm_client`、`region_transfer`、`generative_edit`、`pages/4_AI合成.py` | 已完成 |
 | 第 6 周 | 李馨瑶 | 结果管理与选片（F13–F16）：`composition_manager`、`quality_scorer`、`user_preferences`、`week5_adapter`、`pages/5_结果管理与选片.py`、翡翠极光主题与 Windows 桌面端打包 | 已完成 |
 | 第 7 周 | 张璐 | 安全整理与集成修复（F17 / F08 补强）：`modules/safe_organizer.py`、`modules/similarity_group.py`（30 秒时间窗连拍判定）、`pages/6_安全整理.py`、`photo_group_items.disposition`、默认阈值统一为 15 与集中 Bug 修复 | 已完成 |
-| 第 8 周 | 孙昊然 & 全员 | 增量扫描（F18：`media_scan_state`、`scan_logs`、强制重扫）、媒体分页与视频首帧/内嵌播放、两步新手引导、扫描页单卡移出与二次确认清空索引、CPU 离线重绘兜底、全流程 QA 体验修复、全量 198 项回归与九项终验材料、**`v1.0.0` 正式版发布** | 已完成 |
+| 第 8 周 | 孙昊然 & 全员 | 增量扫描（F18：`media_scan_state`、`scan_logs`、强制重扫）、媒体分页与视频首帧/内嵌播放、两步新手引导、扫描页单卡移出与二次确认清空索引、CPU 离线重绘兜底、全流程 QA 体验修复、全量 224 项回归与九项终验材料、**`v1.0.0` 正式版发布** | 已完成 |
 
 ---
 
@@ -49,7 +49,10 @@ pip install -r requirements.txt
 ### 2.3 桌面独立窗口模式（`pywebview + WebView2`）
 
 ```powershell
-# 需确保当前环境已安装 pywebview（如 pip install pywebview==6.1）
+# 依赖已包含在 requirements.txt（pywebview==6.1）；也可单独补装：
+.\.venv\Scripts\python.exe -m pip install pywebview==6.1
+
+# 启动桌面窗口（或直接双击根目录 启动媒体库.cmd）
 .\.venv\Scripts\python.exe desktop_launcher.py
 ```
 
@@ -78,6 +81,8 @@ MediaOrganizer-Pro/
 ├── config.py                      # 版本号（v1.0.0）、路径配置、开发态/打包态 DATA_DIR 分流
 ├── database.py                    # SQLite 初始化、增量迁移与基础 CRUD（含安全移出与清空索引）
 ├── desktop_launcher.py            # pywebview + WebView2 独立桌面启动器
+├── 启动媒体库.cmd                  # 一键启动桌面独立窗口（依赖见 requirements.txt）
+├── 测试一键运行.cmd                # 一键运行全量自动化测试
 ├── .streamlit/config.toml         # 翡翠极光主题色板与静态资源配置
 ├── pages/
 │   ├── 1_本地媒体扫描.py          # 增量/强制扫描、扫描历史、单卡移出与二次确认清空索引
@@ -102,12 +107,10 @@ MediaOrganizer-Pro/
 │   └── ui_theme.py                # 旧主题兼容转发层（转发至 ui/components.py）
 ├── packaging/                     # Windows 桌面打包脚本、Win32 无黑框启动壳与 Inno Setup 脚本
 ├── tools/                         # 演示数据导入（import_week6_demo.py / prepare_week8_demo.py）与验收脚本
-├── tests/                         # 自动化单元测试与 Streamlit AppTest 集成测试（全量 198 项）
+├── tests/                         # 自动化单元测试与 Streamlit AppTest 集成测试（全量 227 项）
+├── 验收交付相关文档/              # 第八周完整终验交付文档（00 交付索引 ~ 11 试用报告 + 03 附件）
 ├── docs/
-│   ├── 验收交付/                  # 第八周完整终验交付文档（00 交付索引 ~ 10 优化清单）
-│   ├── 第5周AI合成技术文档.md
-│   ├── 第七周全量测试报告.md
-│   └── HANDOFF.md                 # 阶段交接与实机验收记录
+│   └── 历史归档/                  # 过程留档：第 2 周说明与验收清单、第 7 周全量测试报告、阶段交接 HANDOFF
 ├── weekly-report/                 # 第 1–8 周项目周报
 └── AGENTS.md                      # 前端路由与 UI 开发约束规范
 ```
@@ -136,7 +139,7 @@ MediaOrganizer-Pro/
 - **数据库层（`database.py`）**：`get_connection()`（调用方务必配合 `closing()`）、`init_database()`、`insert_media()`、`get_all_media()`、`delete_media_by_path()`、`delete_media_by_id()`、`clear_media_index()`、`add_operation_log()`、`list_operation_logs()`、`set_group_item_disposition()`。
 - **扫描与媒体库（`modules/scanner.py`、`modules/media_library.py`）**：`scan_folder(folder, incremental=True, ...)`、`list_scan_runs()`、`list_media(keyword, file_type, folder, start_date, end_date)`、`list_detected_groups()`、`list_manual_groups()`、`create_manual_group()`。
 - **查重与连拍分组（`modules/duplicate_detector.py`、`modules/similarity_detector.py`、`modules/similarity_group.py`）**：`find_duplicate_files()`、`find_similar_images(paths, threshold=15)`、`group_similar_images()`、`group_burst_candidates()`（结合 pHash 与 30 秒拍摄时间窗）。
-- **AI 合成与指令解析（`modules/week5_adapter.py`、`modules/command_parser.py`、`modules/llm_client.py`、`modules/region_transfer.py`、`modules/generative_edit.py`）**：`get_capabilities_status()`、`parse_command()`、`parse_with_llm()`（含 JSON 容错与 3 次自动重试）、`replace_background()`、`redraw()` / `redraw_variants()`（支持 CPU 离线兜底）。
+- **AI 合成与指令解析（`modules/week5_adapter.py`、`modules/command_parser.py`、`modules/llm_client.py`、`modules/region_transfer.py`、`modules/generative_edit.py`）**：`get_capabilities_status()`、`parse_command()`、`parse_with_llm()`（含 JSON 容错与 3 次自动重试）、`replace_background()`、`redraw()` / `redraw_variants()`（支持 CPU 离线兜底）。表情融合通过 `modules/face_mesh.py` / `modules/face_landmark.py` 支持多人合影（单张最多 10 张脸，按位置匹配后逐脸迁移，底图与参考人脸数不一致时只处理能配对的人脸并提示）。
 - **版本管理、评分与选片（`modules/composition_manager.py`、`modules/quality_scorer.py`、`modules/user_preferences.py`）**：`save_composition_result()`、`regenerate_composition()`、`get_version_chain()`、`compare_versions()`、`score_group_photos()`、`build_selection_view()`、`list_preferences()`。
 - **安全整理（`modules/safe_organizer.py`）**：`collect_organization_entries(scope)`、`build_organization_plan(entries, target_root, operation, on_conflict)`、`execute_plan(plan, confirmed=True)`（执行前二次校验源文件 SHA-256 并写入 `operation_logs`）、`export_plan_csv()`。
 
@@ -144,10 +147,10 @@ MediaOrganizer-Pro/
 
 ## 6. 自动化测试与交付材料
 
-全量自动化测试共 **198 项**（当前基线 **166 通过 / 32 条件跳过 / 0 失败**，跳过的用例均为缺少外部授权保真样图时的条件跳过）：
+全量自动化测试共 **227 项**（当前基线 **227 通过 / 0 跳过 / 0 失败**；保真与区域迁移样张随仓库放在 `tests/fixtures/`，人脸备用检测器 YuNet 模型放在 `models/`，无需额外配置即可跑满）：
 
 ```powershell
-# 运行全量自动化测试套件
+# 一键运行：直接双击根目录 测试一键运行.cmd，或执行：
 .\.venv\Scripts\python.exe -m unittest discover -s tests -q
 
 # 按周次单独运行测试
@@ -156,7 +159,8 @@ MediaOrganizer-Pro/
 
 ### 终验交付文档索引
 
-- **总索引与计划**：[00-交付索引](docs/验收交付/00-交付索引.md) · [01-项目计划与跟踪](docs/验收交付/01-项目计划与跟踪.md) · [02-需求分析与跟踪](docs/验收交付/02-需求分析与跟踪.md)
-- **设计与测试**：[03-架构与关键设计](docs/验收交付/03-架构与关键设计.md) · [04-测试计划与报告](docs/验收交付/04-测试计划与报告.md) · [第七周全量测试报告](docs/第七周全量测试报告.md)
-- **部署与演示**：[05-部署说明](docs/验收交付/05-部署说明.md) · [07-演示流程](docs/验收交付/07-演示流程.md) · [10-优化清单](docs/验收交付/10-优化清单.md)
-- **总结与规范**：[08-AI使用情况与心得](docs/验收交付/08-AI使用情况与心得.md) · [09-团队成员贡献评分](docs/验收交付/09-团队成员贡献评分.md) · [阶段交接记录](docs/HANDOFF.md) · [UI 开发规范](AGENTS.md)
+- **总索引与计划**：[00-交付索引](验收交付相关文档/00-交付索引.md) · [01-项目计划与跟踪](验收交付相关文档/01-项目计划与跟踪.md) · [八周周志合并稿](weekly-report/项目计划与跟踪总结.md) · [02-需求分析与跟踪](验收交付相关文档/02-需求分析与跟踪.md)
+- **设计与测试**：[03-架构与关键设计](验收交付相关文档/03-架构与关键设计.md) · [03-附件·AI合成技术文档](验收交付相关文档/03-附件-AI合成技术文档.md) · [04-测试计划与报告](验收交付相关文档/04-测试计划与报告.md)
+- **部署与演示**：[05-部署说明](验收交付相关文档/05-部署说明.md) · [06-系统使用手册](验收交付相关文档/06-系统使用手册.md) · [07-演示流程](验收交付相关文档/07-演示流程.md) · [10-优化清单](验收交付相关文档/10-优化清单.md)
+- **总结与规范**：[08-AI使用情况与心得](验收交付相关文档/08-AI使用情况与心得.md) · [08-附录·完整决策日志](验收交付相关文档/08-附录-AI协作完整决策日志.md) · [11-用户试用报告](验收交付相关文档/11-用户试用报告.md) · [UI 开发规范](AGENTS.md)
+- **历史归档**：[阶段交接记录](docs/历史归档/HANDOFF.md) · [第七周全量测试报告](docs/历史归档/第七周全量测试报告.md) · [第2周使用说明](docs/历史归档/第2周使用说明.md) · [第2周提交与验收清单](docs/历史归档/第2周提交与验收清单.md)

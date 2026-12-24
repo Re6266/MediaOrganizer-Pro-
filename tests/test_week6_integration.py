@@ -31,6 +31,7 @@ from modules.user_preferences import SELECTION_IGNORE, SELECTION_KEEP, get_media
 from modules.week5_adapter import (
     SourceUnavailableError,
     ensure_manual_group_from_detected,
+    find_existing_manual_group,
     get_capabilities_status,
     register_uploaded_batch,
     validate_group_media_items,
@@ -271,6 +272,40 @@ class Week5Week6IntegrationTests(unittest.TestCase):
         self.assertNotEqual(new_gid, 999)
         items = database.get_photo_group_items(new_gid)
         self.assertEqual(len(items), 2)
+
+    def test_detected_group_conversion_reuses_existing_group(self):
+        good1 = self._add_image_file("r1.png", _synthetic_face_png_bytes(40))
+        good2 = self._add_image_file("r2.png", _synthetic_face_png_bytes(41))
+        good3 = self._add_image_file("r3.png", _synthetic_face_png_bytes(42))
+        candidate = {"kind": "视觉相似", "group_id": 11, "members": [good1, good2]}
+
+        first_gid = ensure_manual_group_from_detected(candidate)
+        # 同一候选组再次转换（即使候选组 ID 变化）复用已有组，不新增记录
+        again_gid = ensure_manual_group_from_detected(
+            {"kind": "视觉相似", "group_id": 12, "members": [good1, good2]}
+        )
+        self.assertEqual(again_gid, first_gid)
+        self.assertEqual(find_existing_manual_group(candidate), first_gid)
+        with closing(database.get_connection()) as conn:
+            review_count = conn.execute(
+                "SELECT COUNT(*) FROM photo_groups WHERE group_type='review'"
+            ).fetchone()[0]
+        self.assertEqual(review_count, 1)
+
+        # 成员集合变化则视为不同候选，创建新组
+        expanded_gid = ensure_manual_group_from_detected(
+            {"kind": "视觉相似", "group_id": 11, "members": [good1, good2, good3]}
+        )
+        self.assertNotEqual(expanded_gid, first_gid)
+
+        # 原组解散后再次转换同一候选，会新建而不是复用已解散组
+        with closing(database.get_connection()) as conn, conn:
+            conn.execute("DELETE FROM photo_group_items WHERE group_id=?", (first_gid,))
+            conn.execute(
+                "UPDATE photo_groups SET group_type='dissolved' WHERE group_id=?", (first_gid,)
+            )
+        recreated_gid = ensure_manual_group_from_detected(candidate)
+        self.assertNotEqual(recreated_gid, first_gid)
 
     def test_page4_to_page5_full_apptest_flow_and_old_pages(self):
         # 准备一个媒体库人工照片组（含中文文件名）
@@ -530,8 +565,10 @@ class Week5Week6IntegrationTests(unittest.TestCase):
                 self.assertEqual(regen["composition"]["operation_type"], op_type)
                 self.assertEqual(regen["composition"]["engine"], "region-transfer")
             elif op_type == "generative_variant":
-                with self.assertRaises(EngineNotReadyError):
-                    regenerate_composition(tid)
+                # 固定模拟本机未配置生成式环境，避免开发机安装可选模型后测试结果随环境漂移
+                with patch.object(week5_adapter, "generative_available", return_value=(False, "测试隔离：未配置生成式重绘环境")):
+                    with self.assertRaises(EngineNotReadyError):
+                        regenerate_composition(tid)
 
     def test_compare_versions_includes_recolor_diffs_and_demo_samples_reproducible(self):
         base = self._add_image_file("cmp_base.png", _synthetic_face_png_bytes(70, (120, 140, 160)))

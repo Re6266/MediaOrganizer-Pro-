@@ -29,7 +29,7 @@ import numpy as np
 from config import GENERATED_DIR
 from modules.ai_analyzer import analyze_image
 from modules.advanced_blend import multi_band_blend, poisson_blend
-from modules.face_landmark import detect_face_region, face_subregions
+from modules.face_landmark import detect_faces, face_subregions
 from modules.local_blend import alpha_blend, load_image, resize_to_match, to_pil
 from modules.warp_utils import displace_points, warp_mouth_region
 
@@ -670,9 +670,11 @@ def _blend_one_region(
     return blended, f"{tag}-{pw}x{ph}-blur{blur_radius}"
 
 
-def apply_expression_transfer(
-    base: np.ndarray,
+def _transfer_one_face(
+    result: np.ndarray,
     expression_ref: np.ndarray,
+    base_face: dict,
+    ref_face: dict,
     strength: float = 0.6,
     feather: int = 9,
     color_strength: float = 1.0,
@@ -681,14 +683,11 @@ def apply_expression_transfer(
     blend_mode: str = "alpha",
     warp_strength: float = 0.0,
 ) -> tuple[np.ndarray, dict]:
-    """把表情参考的面部特征区域融到底图上。
+    """把参考图中一张脸的表情（眼/嘴）迁移到结果图对应位置的人脸。
 
     有关键点时：眼/嘴分区融合，嘴部可选 RBF 变形贴合底图。
     无关键点时：回退到整块面部特征窗。
     """
-    base_face = detect_face_region(base)
-    ref_face = detect_face_region(expression_ref)
-
     info = {
         "base_face_source": base_face["source"],
         "ref_face_source": ref_face["source"],
@@ -733,8 +732,8 @@ def apply_expression_transfer(
         if matrix is not None and identity >= FIDELITY_MIN_ALIGNMENT:
             if not _is_near_identity(matrix):
                 # 构图本来就有差异：先归一化，再照搬，patch 几乎不用二次缩放
-                expression_ref = _warp_to_base(expression_ref, matrix, base.shape)
-                ref_lm = _transform_landmarks(ref_lm, matrix, base.shape)
+                expression_ref = _warp_to_base(expression_ref, matrix, result.shape)
+                ref_lm = _transform_landmarks(ref_lm, matrix, result.shape)
                 ref_face = {
                     "box": ref_lm["face"],
                     "source": ref_lm["source"],
@@ -841,7 +840,6 @@ def apply_expression_transfer(
              _face_feature_window(base_face["box"]), strength),
         ]
 
-    result = base.copy()
     info["boxes"] = []
     for name, ref_window, base_window, region_strength in region_pairs:
         # 照搬只对嘴部启用：眼睛照搬容易带入参考图的眼部伪影，
@@ -856,6 +854,151 @@ def apply_expression_transfer(
         )
         info["regions"][name] = status
         info["boxes"].append(tuple(int(v) for v in base_window))
+
+    return result, info
+
+
+def _box_center(face: dict) -> tuple[float, float]:
+    """人脸框中心点坐标。"""
+    x1, y1, x2, y2 = face["box"]
+    return (x1 + x2) / 2.0, (y1 + y2) / 2.0
+
+
+def _match_expression_faces(base_faces, ref_faces, base_shape, ref_shape):
+    """按位置匹配底图与表情参考中的人脸，支持 2 张及以上多人合影。
+
+    两边数量相同时按从左到右一一对应（左→左、右→右）；
+    数量不同时按归一化画面坐标的最近中心贪心配对，未匹配的人脸保持原样。
+    返回 (pairs, unmatched_base, unmatched_ref)。
+    """
+    base_faces = sorted(base_faces, key=lambda f: _box_center(f)[0])
+    ref_faces = sorted(ref_faces, key=lambda f: _box_center(f)[0])
+    if not base_faces or not ref_faces:
+        return [], len(base_faces), len(ref_faces)
+    if len(base_faces) == len(ref_faces):
+        return list(zip(base_faces, ref_faces)), 0, 0
+
+    def _norm_center(face, shape):
+        cx, cy = _box_center(face)
+        height, width = shape[:2]
+        return cx / max(1.0, float(width)), cy / max(1.0, float(height))
+
+    base_centers = [_norm_center(face, base_shape) for face in base_faces]
+    ref_centers = [_norm_center(face, ref_shape) for face in ref_faces]
+    pairs = []
+    used: set[int] = set()
+    if len(base_faces) <= len(ref_faces):
+        for bi, base_face in enumerate(base_faces):
+            bx, by = base_centers[bi]
+            candidates = [
+                ((bx - ref_centers[ri][0]) ** 2 + (by - ref_centers[ri][1]) ** 2, ri)
+                for ri in range(len(ref_faces))
+                if ri not in used
+            ]
+            if not candidates:
+                continue
+            _, ri = min(candidates)
+            used.add(ri)
+            pairs.append((base_face, ref_faces[ri]))
+    else:
+        for ri, ref_face in enumerate(ref_faces):
+            rx, ry = ref_centers[ri]
+            candidates = [
+                ((base_centers[bi][0] - rx) ** 2 + (base_centers[bi][1] - ry) ** 2, bi)
+                for bi in range(len(base_faces))
+                if bi not in used
+            ]
+            if not candidates:
+                continue
+            _, bi = min(candidates)
+            used.add(bi)
+            pairs.append((base_faces[bi], ref_face))
+        pairs.sort(key=lambda pair: _box_center(pair[0])[0])
+    return (
+        pairs,
+        len(base_faces) - len(pairs),
+        len(ref_faces) - len(pairs),
+    )
+
+
+def apply_expression_transfer(
+    base: np.ndarray,
+    expression_ref: np.ndarray,
+    strength: float = 0.6,
+    feather: int = 9,
+    color_strength: float = 1.0,
+    eye_strength: float | None = None,
+    mouth_strength: float | None = None,
+    blend_mode: str = "alpha",
+    warp_strength: float = 0.0,
+) -> tuple[np.ndarray, dict]:
+    """把表情参考的面部特征区域融到底图上。
+
+    支持多人合影：检测底图与表情参考中的全部人脸，按位置匹配后逐张迁移
+    （左对左、右对右；数量不同时按最近位置配对，未匹配的人脸保持底图原样）。
+    单脸照片行为与旧版完全一致；顶层 info 字段取面积最大主脸的结果，
+    ``faces`` 保存每一张人脸的明细，``face_count`` / ``multi_face`` 标记匹配情况。
+    """
+    base_faces = detect_faces(base)
+    ref_faces = detect_faces(expression_ref)
+    pairs, unmatched_base, unmatched_ref = _match_expression_faces(
+        base_faces, ref_faces, base.shape, expression_ref.shape
+    )
+
+    result = base.copy()
+    face_infos = []
+    for index, (base_face, ref_face) in enumerate(pairs, start=1):
+        result, face_info = _transfer_one_face(
+            result, expression_ref, base_face, ref_face,
+            strength, feather, color_strength, eye_strength, mouth_strength,
+            blend_mode, warp_strength,
+        )
+        face_info["face_index"] = index
+        face_info["base_box"] = tuple(int(v) for v in base_face["box"])
+        face_info["ref_box"] = tuple(int(v) for v in ref_face["box"])
+        face_infos.append(face_info)
+
+    base_count, ref_count = len(base_faces), len(ref_faces)
+    multi_face = base_count > 1 or ref_count > 1
+    matched = len(face_infos)
+    if not face_infos:
+        return result, {
+            "base_face_source": base_faces[0]["source"] if base_faces else "center",
+            "ref_face_source": ref_faces[0]["source"] if ref_faces else "center",
+            "regions": {},
+            "boxes": [],
+            "blend_mode": blend_mode,
+            "face_count": {"base": base_count, "ref": ref_count, "matched": 0},
+            "multi_face": multi_face,
+            "faces": [],
+        }
+
+    def _area(face_info):
+        x1, y1, x2, y2 = face_info["base_box"]
+        return max(0, x2 - x1) * max(0, y2 - y1)
+
+    primary = max(face_infos, key=_area)
+    info = dict(primary)
+    info["regions"] = dict(primary.get("regions") or {})
+    info["boxes"] = list(primary.get("boxes") or [])
+    info["face_count"] = {"base": base_count, "ref": ref_count, "matched": matched}
+    info["multi_face"] = multi_face
+    info["primary_face_index"] = primary["face_index"]
+    info["faces"] = [dict(face_info) for face_info in face_infos]
+
+    if multi_face:
+        warnings = []
+        if unmatched_base or unmatched_ref:
+            warnings.append(
+                f"底图检测到 {base_count} 张人脸、表情参考检测到 {ref_count} 张人脸，"
+                f"已按位置匹配其中最接近的 {matched} 张，未匹配的人脸保持底图原样"
+            )
+        for face_info in face_infos:
+            for message in face_info.get("warnings") or []:
+                tagged = f"人脸{face_info['face_index']}：{message}"
+                if tagged not in warnings:
+                    warnings.append(tagged)
+        info["warnings"] = warnings
 
     return result, info
 
@@ -933,6 +1076,7 @@ def compose_group(
     # 当前一轮使用的参数（自动修正会调整这些）
     params = {
         "expression_strength": expression_strength,
+        "lighting_strength": lighting_strength,
         "color_strength": color_strength,
         "eye_strength": eye_strength,
         "mouth_strength": mouth_strength,
@@ -951,7 +1095,7 @@ def compose_group(
                 p["blend_mode"], p["warp_strength"],
             )
         if lighting_ref is not None:
-            img = apply_lighting_transfer(img, lighting_ref, lighting_strength)
+            img = apply_lighting_transfer(img, lighting_ref, p["lighting_strength"])
         return img, expr_info
 
     result, expression_info = _run_once(params)
@@ -983,6 +1127,37 @@ def compose_group(
             elif any("偏移" in s for s in issues) and params["warp_strength"] > 0:
                 params["warp_strength"] = max(0.0, params["warp_strength"] - 0.3)
                 change = "五官偏移 → 降低嘴型变形强度"
+            elif any("表情不协调" in s for s in issues):
+                detail = quality.get("expression_detail") or {}
+                res_open = float(detail.get("mouth_open", 1.0) or 0.0)
+                cur_mouth = params["mouth_strength"]
+                cur_val = 1.0 if cur_mouth is None else float(cur_mouth)
+                if res_open < 0.12 and params["warp_strength"] > 0:
+                    params["warp_strength"] = round(
+                        max(0.0, params["warp_strength"] - 0.3), 2
+                    )
+                    change = (
+                        f"嘴部张开不足 → 嘴型变形强度降到 {params['warp_strength']}"
+                    )
+                elif res_open < 0.12 and cur_val < 0.95:
+                    params["mouth_strength"] = round(min(1.0, cur_val + 0.25), 2)
+                    change = (
+                        f"表情不协调 → 嘴部强度提高到 {params['mouth_strength']}"
+                        "（避免牙齿压成暗缝）"
+                    )
+                elif params["color_strength"] < 0.999:
+                    params["color_strength"] = round(
+                        min(1.0, params["color_strength"] + 0.3), 2
+                    )
+                    change = "嘴部偏暗 → 提高颜色对齐强度"
+                elif params["lighting_strength"] > 0.3:
+                    params["lighting_strength"] = round(
+                        max(0.0, params["lighting_strength"] - 0.2), 2
+                    )
+                    change = f"嘴部偏暗 → 光照强度降到 {params['lighting_strength']}"
+                else:
+                    params["mouth_strength"] = round(max(0.2, cur_val - 0.2), 2)
+                    change = f"表情不协调 → 嘴部强度降到 {params['mouth_strength']}"
             else:
                 # 眼/嘴分区之后，"总强度"只影响眼睛，降它画面几乎不变。
                 # 真正决定表情像不像的是嘴部强度，自动修正必须动这个参数。
@@ -1002,6 +1177,50 @@ def compose_group(
             boxes=expression_info.get("boxes"),
         )
         details["expression_info"] = expression_info
+
+        # 两轮修正后仍未通过：先退回保守参数再试一次，仍不通过则保留底图。
+        # 目的：宁可不做迁移，也不输出嘴部发暗/牙齿压成缝的怪图；页面会同步给出提示。
+        if not details["quality"]["passed"]:
+            prev_overall = details["quality"]["overall"]
+            safe_params = dict(params)
+            safe_params.update(
+                mouth_strength=0.25,
+                warp_strength=0.0,
+                color_strength=1.0,
+                lighting_strength=min(0.3, float(params["lighting_strength"])),
+                blend_mode="alpha",
+            )
+            safe_result, safe_info = _run_once(safe_params)
+            safe_quality = check_result(
+                base, safe_result, expression_info=safe_info,
+                boxes=safe_info.get("boxes"),
+            )
+            if safe_quality["passed"]:
+                result, expression_info, params = safe_result, safe_info, safe_params
+                details["quality"] = safe_quality
+                details["expression_info"] = expression_info
+                details["fix_log"].append(
+                    f"第3轮：质检仍未通过 → 退回保守融合（嘴部 0.25 / 光照 ≤0.3）"
+                    f"（修正前 {prev_overall} 分）"
+                )
+                details["warnings"].append(
+                    "两张照片的嘴型差异较大，已自动退回保守融合；若效果仍不满意，建议换一张表情更接近的参考图。"
+                )
+            else:
+                result = base.copy()
+                expression_info = {
+                    "change": "none",
+                    "fallback": "kept_base",
+                }
+                base_quality = check_result(base, result)
+                details["quality"] = base_quality
+                details["expression_info"] = expression_info
+                details["fix_log"].append(
+                    "第3轮：质检仍未通过 → 保留底图，不做迁移"
+                )
+                details["warnings"].append(
+                    "两张照片的嘴型差异过大，本次未执行表情迁移，已保留底图；请换一张表情更接近的参考图再试。"
+                )
 
     if not auto_fix:
         details["expression_info"] = expression_info

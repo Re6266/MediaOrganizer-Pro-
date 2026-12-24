@@ -29,6 +29,11 @@ from database import (
     get_connection,
     init_database,
 )
+from modules.user_preferences import (
+    SELECTION_KEEP,
+    SELECTION_UNSET,
+    set_media_preference,
+)
 
 OP_MOVE = "move"
 OP_COPY = "copy"
@@ -126,7 +131,16 @@ def collect_organization_entries(scope: str = "all") -> list[dict]:
     if scope == "pending_delete":
         return [entry for entry in entries if entry["disposition"] == "delete"]
     if scope == "keep":
-        return [entry for entry in entries if entry["disposition"] == "keep"]
+        # 兼容旧数据：早期仅把「保留」写入 user_preferences.selection_status，
+        # 未同步 disposition；这里在 disposition 未设置时按保留偏好纳入保留范围。
+        return [
+            entry for entry in entries
+            if entry["disposition"] == "keep"
+            or (
+                entry["disposition"] == "unset"
+                and entry["preference_status"] == "keep"
+            )
+        ]
     raise ValueError(f"不支持的整理范围：{scope}")
 
 
@@ -142,6 +156,23 @@ def set_media_disposition(media_id, disposition):
 
 def get_media_disposition(media_id):
     return next((e["disposition"] for e in collect_organization_entries() if e["media_id"] == media_id), "unset")
+
+
+def sync_keep_mark(media_id, keep: bool) -> None:
+    """同步「保留」标记：同时写入选片偏好与安全整理 disposition。
+
+    重复检测页的「保留最优 / 已保留最优」「一键智能最佳」原先只写选片偏好，
+    导致对比弹窗的整理标记和安全整理看不到保留项；这里统一写两处。
+    取消保留时仅把 disposition 的 keep 还原为 unset，不覆盖手动标记的待删。
+    """
+    media_id = int(media_id)
+    if keep:
+        set_media_preference(media_id, selection_status=SELECTION_KEEP)
+        set_media_disposition(media_id, "keep")
+        return
+    set_media_preference(media_id, selection_status=SELECTION_UNSET)
+    if get_media_disposition(media_id) == "keep":
+        set_media_disposition(media_id, "unset")
 
 
 def pending_recycle_preview():

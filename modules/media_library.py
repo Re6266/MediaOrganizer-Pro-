@@ -12,6 +12,70 @@ def _has_table(conn, table_name):
     ).fetchone() is not None
 
 
+PICKER_ALL_FOLDERS = "全部文件夹"
+PICKER_PAGE_SIZES = (12, 24, 48)
+
+
+def media_folder_name(file_path) -> str:
+    """提取媒体所在文件夹名，供照片选择器按目录筛选；缺失时归为「（根目录）」。"""
+    text = str(file_path or "").strip()
+    if not text:
+        return "（根目录）"
+    return Path(text.replace("\\", "/")).parent.name or "（根目录）"
+
+
+def format_capture_time(value) -> str:
+    """把拍摄时间压缩成卡片辅助信息用的「MM-DD HH:MM」；缺失或无法解析时返回空串。"""
+    text = str(value or "").strip().replace("T", " ")
+    if not text:
+        return ""
+    date_part, _, clock_part = text.partition(" ")
+    pieces = date_part.split("-")
+    if len(pieces) != 3 or not all(piece.isdigit() for piece in pieces):
+        return ""
+    month_day = f"{pieces[1]}-{pieces[2]}"
+    if clock_part and ":" in clock_part:
+        clock = ":".join(clock_part.split(":")[:2])
+        return f"{month_day} {clock}"
+    return month_day
+
+
+def page_picker_media(candidates, page, page_size):
+    """按每页数量切分照片选择器候选，返回（当前页条目、夹紧后的页码、总页数）。"""
+    items = list(candidates or [])
+    size = max(1, int(page_size or 1))
+    page_count = max(1, (len(items) + size - 1) // size)
+    current = max(1, min(int(page or 1), page_count))
+    start = (current - 1) * size
+    return items[start:start + size], current, page_count
+
+
+def filter_picker_media(media, query="", folder=PICKER_ALL_FOLDERS, exclude_ids=()):
+    """按关键词、文件夹名与排除集合筛选照片选择器候选，保持输入顺序。
+
+    关键词支持空格分隔的多个词（全部命中才保留），每个词同时匹配文件名与所在文件夹名。
+    """
+    tokens = [token.casefold() for token in str(query or "").split() if token.strip()]
+    excluded = {int(item) for item in (exclude_ids or ())}
+    result = []
+    for item in media or []:
+        if int(item["id"]) in excluded:
+            continue
+        if folder and folder != PICKER_ALL_FOLDERS:
+            if media_folder_name(item.get("file_path")) != folder:
+                continue
+        if tokens:
+            haystack = (
+                str(item.get("file_name") or "").casefold()
+                + " "
+                + media_folder_name(item.get("file_path")).casefold()
+            )
+            if not all(token in haystack for token in tokens):
+                continue
+        result.append(item)
+    return result
+
+
 def list_media(keyword="", file_type="全部", folder="", start_date=None, end_date=None):
     """按媒体库页面的条件查询索引，不读取或修改源文件。"""
     init_database()
@@ -172,6 +236,25 @@ def dissolve_group(group_id):
         conn.execute("UPDATE photo_groups SET group_type='dissolved' WHERE group_id=?", (group_id,))
 
 
+def batch_dissolve_groups(group_ids):
+    """批量解散照片组：只移除分组关系与列表可见性，保留照片、索引与合成作品。返回实际解散的组数。"""
+    ids = sorted({int(item) for item in (group_ids or ())})
+    if not ids:
+        return 0
+    init_database()
+    marks = ",".join("?" * len(ids))
+    with closing(get_connection()) as conn, conn:
+        dissolved = conn.execute(
+            f"SELECT COUNT(*) FROM photo_groups WHERE group_id IN ({marks}) AND group_type != 'dissolved'",
+            ids,
+        ).fetchone()[0]
+        conn.execute(f"DELETE FROM photo_group_items WHERE group_id IN ({marks})", ids)
+        conn.execute(
+            f"UPDATE photo_groups SET group_type='dissolved' WHERE group_id IN ({marks})", ids
+        )
+    return int(dissolved)
+
+
 def recycle_group_preview(group_id):
     with closing(get_connection()) as conn:
         return [dict(row) for row in conn.execute("""
@@ -185,7 +268,12 @@ def recycle_group_preview(group_id):
 
 def recycle_group_files(group_id, expected):
     """Recycle files individually and retain failed members for retry."""
-    from send2trash import send2trash
+    try:
+        from send2trash import send2trash
+    except ImportError as exc:
+        raise ValueError(
+            "缺少 Send2Trash 依赖，无法移入系统回收站；请先在项目环境执行 pip install -r requirements.txt"
+        ) from exc
     from database import add_operation_log, delete_media_by_id
 
     current = recycle_group_preview(group_id)
@@ -208,3 +296,50 @@ def recycle_group_files(group_id, expected):
     if not failures:
         dissolve_group(group_id)
     return failures
+
+
+def batch_recycle_groups(group_ids):
+    """批量回收照片组并解散：逐组移入系统回收站。
+
+    返回 {"recycled": [group_id], "dissolved": [group_id], "skipped": [{group_id, group_name, reason}],
+    "failures": [{group_id, group_name, errors}]}。
+    组内存在已用于 AI 合成的来源照片时整组跳过；空组或成员已被其他组回收删除的组仅解散；不存在的组忽略。
+    """
+    ids = sorted({int(item) for item in (group_ids or ())})
+    result = {"recycled": [], "dissolved": [], "skipped": [], "failures": []}
+    if not ids:
+        return result
+    init_database()
+    marks = ",".join("?" * len(ids))
+    with closing(get_connection()) as conn:
+        rows = conn.execute(
+            f"SELECT group_id, group_name FROM photo_groups WHERE group_id IN ({marks}) AND group_type != 'dissolved'",
+            ids,
+        ).fetchall()
+    names = {int(row["group_id"]): row["group_name"] for row in rows}
+    for gid in [item for item in ids if item in names]:
+        preview = recycle_group_preview(gid)
+        if not preview:
+            dissolve_group(gid)
+            result["dissolved"].append(gid)
+            continue
+        if any(item["used_as_source"] for item in preview):
+            result["skipped"].append(
+                {
+                    "group_id": gid,
+                    "group_name": names[gid],
+                    "reason": "组内含已用于 AI 合成的来源照片",
+                }
+            )
+            continue
+        try:
+            failures = recycle_group_files(gid, preview)
+        except ValueError as exc:
+            failures = [str(exc)]
+        if failures:
+            result["failures"].append(
+                {"group_id": gid, "group_name": names[gid], "errors": failures}
+            )
+        else:
+            result["recycled"].append(gid)
+    return result

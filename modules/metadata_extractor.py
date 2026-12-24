@@ -2,6 +2,7 @@ from datetime import datetime
 from pathlib import Path
 import json
 import shutil
+import struct
 import subprocess
 import cv2
 from PIL import Image
@@ -72,6 +73,65 @@ def extract_video_dates(path):
         return {"video_date_status": "probe_failed"}
 
 
+def _ifd1_capture_time(raw_exif):
+    """从 EXIF 原始字节的 IFD1（缩略图目录）读取 tag 306 DateTime。
+
+    微信等转发工具可能删掉 Exif IFD 里的 DateTimeOriginal，只在 IFD1 留下
+    日期，并把字符串截成分钟精度、却保留原来的字节数，Pillow 会丢掉该条目。
+    这里按可用字节宽容读取，返回 (datetime, 是否带秒)；失败返回 None。
+    """
+    if not raw_exif:
+        return None
+    try:
+        start = raw_exif.find(b'Exif\x00\x00')
+        tiff = raw_exif[start + 6:] if start >= 0 else raw_exif
+        if tiff[:2] == b'II':
+            endian = '<'
+        elif tiff[:2] == b'MM':
+            endian = '>'
+        else:
+            return None
+        if len(tiff) < 8:
+            return None
+        ifd0 = struct.unpack(endian + 'I', tiff[4:8])[0]
+        if ifd0 + 2 > len(tiff):
+            return None
+        count0 = struct.unpack(endian + 'H', tiff[ifd0:ifd0 + 2])[0]
+        next_pos = ifd0 + 2 + count0 * 12
+        if next_pos + 4 > len(tiff):
+            return None
+        ifd1 = struct.unpack(endian + 'I', tiff[next_pos:next_pos + 4])[0]
+        if not ifd1 or ifd1 + 2 > len(tiff):
+            return None
+        count1 = struct.unpack(endian + 'H', tiff[ifd1:ifd1 + 2])[0]
+        for index in range(count1):
+            entry_pos = ifd1 + 2 + index * 12
+            entry = tiff[entry_pos:entry_pos + 12]
+            if len(entry) < 12:
+                break
+            tag, field_type, count = struct.unpack(endian + 'HHI', entry[:8])
+            if tag != 306 or field_type != 2 or count == 0 or count > 64:
+                continue
+            if count <= 4:
+                raw_value = entry[8:8 + count]
+            else:
+                value_pos = struct.unpack(endian + 'I', entry[8:12])[0]
+                if value_pos >= len(tiff):
+                    continue
+                raw_value = tiff[value_pos:value_pos + count]
+            text = raw_value.split(b'\x00', 1)[0].decode('ascii', 'ignore').strip()
+            for fmt in ('%Y:%m:%d %H:%M:%S', '%Y:%m:%d %H:%M'):
+                try:
+                    parsed = datetime.strptime(text, fmt)
+                except ValueError:
+                    continue
+                if 1970 <= parsed.year <= 2100:
+                    return parsed, fmt.endswith('%S')
+        return None
+    except (struct.error, IndexError, ValueError, UnicodeError):
+        return None
+
+
 def extract_metadata(path, kind):
     path = Path(path)
     info = {'file_path': str(path.resolve()), 'file_name': path.name,
@@ -87,6 +147,13 @@ def extract_metadata(path, kind):
                     info['capture_time'] = datetime.strptime(str(date), '%Y:%m:%d %H:%M:%S').isoformat(' ')
                 except ValueError:
                     pass
+            else:
+                # 部分微信转发图只剩缩略图目录里的时间，作为低优先级兜底。
+                fallback = _ifd1_capture_time(image.info.get('exif'))
+                if fallback:
+                    parsed, has_seconds = fallback
+                    info['capture_time'] = parsed.isoformat(
+                        ' ', timespec='seconds' if has_seconds else 'minutes')
         with Image.open(path) as image:
             image.verify()
     else:

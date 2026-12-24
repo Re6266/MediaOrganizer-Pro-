@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import struct
 import tempfile
 import unittest
 from contextlib import closing
@@ -121,6 +122,48 @@ class ScanTests(unittest.TestCase):
         result = scanner.scan_folder(self.source)
         self.assertEqual(result['success'], 1)
         self.assertEqual(database.get_all_media()[0]['capture_time'], '2024-08-09 10:11:12')
+
+    def _write_ifd1_jpeg(self, path, date_text, count=None, with_original=None):
+        """生成只在 IFD1 带 DateTime（或同时带 DateTimeOriginal）的 JPEG。"""
+        tiff = bytearray(b'II' + struct.pack('<H', 42) + struct.pack('<I', 8))
+        if with_original:
+            # IFD0 直接带上 DateTimeOriginal(36867)，供优先级测试使用
+            tag_value = with_original.encode('ascii') + b'\x00'
+            value_off = 8 + 2 + 12 + 4
+            tiff += struct.pack('<H', 1) + struct.pack('<HHII', 36867, 2, len(tag_value), value_off)
+            next_ifd_pos = len(tiff)
+            tiff += struct.pack('<I', 0)
+            tiff += tag_value
+            # 修正 next IFD 指向后面追加的 IFD1
+            ifd1_off = len(tiff)
+            tiff[next_ifd_pos:next_ifd_pos + 4] = struct.pack('<I', ifd1_off)
+        else:
+            tiff += struct.pack('<H', 0)
+            ifd1_off = len(tiff) + 4
+            tiff += struct.pack('<I', ifd1_off)
+        encoded = date_text.encode('ascii')
+        str_off = ifd1_off + 2 + 12 + 4
+        # count 故意大于实际字节数，模拟微信写入的截断时间字段
+        declared = len(encoded) if count is None else count
+        tiff += struct.pack('<H', 1) + struct.pack('<HHII', 306, 2, declared, str_off)
+        tiff += struct.pack('<I', 0) + encoded
+        Image.new('RGB', (40, 30)).save(path, exif=b'Exif\x00\x00' + bytes(tiff))
+
+    def test_capture_time_falls_back_to_truncated_ifd1_datetime(self):
+        path = self.source / 'wechat.jpg'
+        self._write_ifd1_jpeg(path, '2026:12:14 23:42', count=20)
+        result = metadata_extractor.extract_metadata(path, 'image')
+        self.assertEqual(result['capture_time'], '2026-12-14 23:42')
+
+    def test_ifd1_fallback_keeps_exif_priority_and_seconds(self):
+        primary = self.source / 'primary.jpg'
+        self._write_ifd1_jpeg(primary, '2026:12:14 23:42', with_original='2024:08:09 10:11:12')
+        self.assertEqual(metadata_extractor.extract_metadata(primary, 'image')['capture_time'],
+                         '2024-08-09 10:11:12')
+        part = self.source / 'ifd1_seconds.jpg'
+        self._write_ifd1_jpeg(part, '2026:12:14 23:42:05')
+        self.assertEqual(metadata_extractor.extract_metadata(part, 'image')['capture_time'],
+                         '2026-12-14 23:42:05')
 
     def test_video_dates_are_distinguished_and_preserved(self):
         path = self.source / 'clip.avi'

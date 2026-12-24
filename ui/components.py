@@ -1417,16 +1417,45 @@ def render_media_thumb_card(
     file_name: str,
     meta_text: str = "",
     is_video: bool = False,
+    *,
+    selected: bool = False,
+    badge_text: str = "",
+    hover_hint: str = "",
 ) -> None:
-    """渲染 4:3 圆角媒体卡片（优先展示真实缩略图，缺失时展示规范居中占位图块）。"""
+    """渲染 4:3 圆角媒体卡片（优先真实缩略图，缺失时规范居中占位；selected 时高亮并叠加角标）。
+
+    hover_hint 非空时在缩略图上叠加一层悬停提示（由调用方 CSS 控制显隐），用于整卡可点击的场景。
+    """
     safe_name = html.escape(str(file_name))
     safe_meta = html.escape(str(meta_text)) if meta_text else ""
+    card_shadow = (
+        f"0 0 0 2.5px {PRIMARY}, 0 8px 20px -6px rgba(21, 143, 73, 0.38)"
+        if selected
+        else "0 3px 10px rgba(15, 41, 30, 0.06)"
+    )
+    badge_html = (
+        f'<span style="position:absolute;top:8px;right:8px;padding:2px 9px;border-radius:999px;'
+        f'background:{PRIMARY};color:#FFFFFF;font-size:11.5px;font-weight:700;line-height:1.5;'
+        f'box-shadow:0 2px 8px rgba(15, 41, 30, 0.24)">{html.escape(str(badge_text))}</span>'
+        if selected and badge_text
+        else ""
+    )
+    hint_html = (
+        '<div class="p3-thumb-hover-hint" style="position:absolute;inset:0;display:flex;'
+        'align-items:center;justify-content:center;background:rgba(15,41,30,0.30);'
+        'color:#FFFFFF;font-size:12.5px;font-weight:700;letter-spacing:0.4px;'
+        'opacity:0;transition:opacity 0.12s ease;pointer-events:none">'
+        f"{html.escape(hover_hint)}</div>"
+        if hover_hint
+        else ""
+    )
     if thumb_uri:
         media_box = (
-            f'<div style="width:100%;aspect-ratio:4/3;border-radius:13px;overflow:hidden;'
-            f'border:none;background:{SURFACE_SUBTLE};box-shadow:0 3px 10px rgba(15,41,30,0.06)">'
+            f'<div style="position:relative;width:100%;aspect-ratio:4/3;border-radius:13px;overflow:hidden;'
+            f'border:none;background:{SURFACE_SUBTLE};box-shadow:{card_shadow}">'
             f'<img src="{thumb_uri}" alt="{safe_name}" '
-            f'style="width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block"/></div>'
+            f'style="width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block"/>'
+            f'{hint_html}{badge_html}</div>'
         )
     else:
         placeholder_icon = svg_icon_img(
@@ -1434,11 +1463,12 @@ def render_media_thumb_card(
         )
         placeholder_label = "视频文件" if is_video else "暂无预览"
         media_box = (
-            f'<div style="width:100%;aspect-ratio:4/3;border-radius:13px;'
-            f'border:none;background:{SURFACE_PANEL};color:{TEXT_SECONDARY};'
+            f'<div style="position:relative;width:100%;aspect-ratio:4/3;border-radius:13px;'
+            f'border:none;background:{SURFACE_PANEL};color:{TEXT_SECONDARY};box-shadow:{card_shadow};'
             f'display:flex;flex-direction:column;align-items:center;justify-content:center;'
             f'gap:6px">{placeholder_icon}'
-            f'<span style="font-size:12px;color:{TEXT_SECONDARY}">{placeholder_label}</span></div>'
+            f'<span style="font-size:12px;color:{TEXT_SECONDARY}">{placeholder_label}</span>'
+            f'{hint_html}{badge_html}</div>'
         )
     meta_html = (
         f'<div style="font-size:12px;color:{TEXT_SECONDARY};margin-top:2px;'
@@ -1446,9 +1476,10 @@ def render_media_thumb_card(
         if safe_meta
         else ""
     )
+    name_color = PRIMARY_HOVER if selected else TEXT_PRIMARY
     st.html(
         f'<div style="margin-bottom:10px">{media_box}'
-        f'<div style="font-size:13.5px;font-weight:600;color:{TEXT_PRIMARY};margin-top:7px;'
+        f'<div style="font-size:13.5px;font-weight:600;color:{name_color};margin-top:7px;'
         f'white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{safe_name}">'
         f'{safe_name}</div>{meta_html}</div>'
     )

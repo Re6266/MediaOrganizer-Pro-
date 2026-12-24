@@ -50,6 +50,7 @@ from modules.region_transfer import (
 from modules.week5_adapter import (
     compute_upload_batch_signature,
     ensure_manual_group_from_detected,
+    find_existing_manual_group,
     get_capabilities_status,
     register_uploaded_batch,
     validate_group_media_items,
@@ -325,6 +326,10 @@ def _render_deepseek_config_card(parse_mode: str) -> None:
         st.write("**DeepSeek** · " + ("已配置" if configured else "未配置"))
         if not configured:
             st.caption("在本机 .env 文件配置密钥即可启用，当前可使用离线合成。")
+        st.caption(
+            "联网范围：「自动 / DeepSeek 智能理解」只在本地规则解析不了时发送指令文本、照片文件名与亮度/色温/清晰度摘要"
+            "（不发图片像素）；「离线」不联网。调用按 DeepSeek 平台用量计费。"
+        )
 
 
 # ==========================
@@ -569,8 +574,15 @@ with st.container(border=True, key="p4_source_card"):
                     key=f"conv_cand_{chosen_group['kind']}_{chosen_group['group_id']}",
                 ):
                     try:
+                        existing_gid = find_existing_manual_group(chosen_group)
                         new_gid = ensure_manual_group_from_detected(chosen_group)
-                        st.success(f"已创建可合成人工组 #{new_gid}，请在上方下拉框中选择该人工组。")
+                        if existing_gid is not None:
+                            st.success(
+                                f"该候选组此前已转换过，已复用已有可合成人工组 #{new_gid}，"
+                                "请在上方下拉框中选择该人工组。"
+                            )
+                        else:
+                            st.success(f"已创建可合成人工组 #{new_gid}，请在上方下拉框中选择该人工组。")
                         st.rerun()
                     except ValueError as exc:
                         st.error(str(exc))
@@ -1253,7 +1265,15 @@ if active_group_id is not None and len(active_items) >= 2:
                 section_label("合成效果预览", "先看效果，满意再正式入库")
                 quick_prev = st.session_state.get("quick_preview_result")
                 if quick_prev and quick_prev.get("group_id") == active_group_id:
-                    _render_adaptive_preview_image(quick_prev["image"])
+                    _quick_quality = quick_prev.get("quality") or {}
+                    if _quick_quality and not _quick_quality.get("passed"):
+                        st.error(
+                            "质检未通过，结果图已拦截不显示。请查看提示并更换参考图或调整指令再试。"
+                        )
+                        with st.expander("仍要查看未通过的结果（不建议现场演示）", expanded=False):
+                            _render_adaptive_preview_image(quick_prev["image"])
+                    else:
+                        _render_adaptive_preview_image(quick_prev["image"])
                     qp = quick_prev["params"]
                     quality = quick_prev.get("quality") or {}
                     info_chat = quick_prev.get("expression_info") or {}
@@ -1264,10 +1284,19 @@ if active_group_id is not None and len(active_items) >= 2:
                             f" · 算法 {qp.get('resolved_blend_mode') or qp.get('blend_mode')}"
                             f" · 变形 {qp.get('warp_strength')}"
                         )
+                        face_count = info_chat.get("face_count") or {}
+                        if info_chat.get("multi_face") and face_count:
+                            st.caption(
+                                f"人脸匹配：底图检测到 {face_count.get('base', 0)} 张、"
+                                f"表情参考检测到 {face_count.get('ref', 0)} 张，"
+                                f"已按位置分别处理 {face_count.get('matched', 0)} 张人脸"
+                            )
                     st.caption(
                         f"引擎：{qp['engine']} · 本地处理：{'是' if qp['local_only'] else '否'} · "
                         f"质检：{quality.get('overall', '未启用')}/100"
                     )
+                    for warning in quick_prev.get("warnings") or []:
+                        st.warning(warning)
                     st.download_button(
                         "下载这张预览图",
                         data=quick_prev["image_bytes"],
@@ -1526,11 +1555,27 @@ if active_group_id is not None and len(active_items) >= 2:
                 section_label("4.4 融合结果预览", "包含来源说明与自动质检")
                 fusion_prev = st.session_state.get("manual_fusion_preview")
                 if fusion_prev and fusion_prev.get("group_id") == active_group_id:
-                    _render_adaptive_preview_image(fusion_prev["image"])
+                    _prev_quality = fusion_prev.get("quality") or {}
+                    if _prev_quality and not _prev_quality.get("passed"):
+                        st.error(
+                            "质检未通过，结果图已拦截不显示。请查看下方问题提示并更换参考图，"
+                            "避免出现嘴部发暗、表情不协调的效果。"
+                        )
+                        with st.expander("仍要查看未通过的结果（不建议现场演示）", expanded=False):
+                            _render_adaptive_preview_image(fusion_prev["image"])
+                    else:
+                        _render_adaptive_preview_image(fusion_prev["image"])
                     fp = fusion_prev["params"]
                     info = fusion_prev.get("expression_info") or {}
                     with st.expander("来源与参数说明", expanded=True):
                         st.write(f"融合引擎：{fp['engine']} · 本地处理：{'是' if fp['local_only'] else '否'}")
+                        face_count = info.get("face_count") or {}
+                        if info.get("multi_face") and face_count:
+                            st.write(
+                                f"人脸匹配：底图 {face_count.get('base', 0)} 张 / "
+                                f"表情参考 {face_count.get('ref', 0)} 张，"
+                                f"已按位置分别处理 {face_count.get('matched', 0)} 张人脸"
+                            )
                         requested = fp.get("blend_mode", "alpha")
                         resolved = fp.get("resolved_blend_mode")
                         if requested == "auto" and resolved:
@@ -1569,7 +1614,7 @@ if active_group_id is not None and len(active_items) >= 2:
                         else:
                             st.warning(f"自动质检：{score}/100 · 未通过")
                         st.caption(
-                            f"接缝 {quality['seam']} · 色差 {quality['color']} · 位移 {quality['landmark']}"
+                            f"接缝 {quality['seam']} · 色差 {quality['color']} · 位移 {quality['landmark']} · 表情协调 {quality.get('expression', 0)}"
                         )
                         for issue in quality["issues"]:
                             st.caption(f"· {issue}")
@@ -1851,11 +1896,12 @@ if active_group_id is not None and len(active_items) >= 2:
                         )
 
                         st.caption(
-                            "「AI 看图」开启时仅会把压缩到 1024px 的参考图片 JPEG 发往 DeepSeek 识别发型特征；"
-                            "如不同意联网，请先取消勾选，系统将纯本地词表生成。"
+                            "「AI 看图」开启后会把参考图，以及生成候选后的参考图、底图和 4 张候选图压缩到最长边 1024px 的 "
+                            "JPEG 发往 DeepSeek（deepseek-flash）识别发型与给候选打分，按 DeepSeek 平台用量计费；"
+                            "其余照片不外发。如不同意联网，请保持不勾选，系统将纯本地词表生成。"
                         )
                         gen_use_vision = st.checkbox(
-                            "允许发送压缩参考图到 DeepSeek 识别发型（需明确开启联网）",
+                            "允许发送压缩图片到 DeepSeek 识别发型 / 候选打分（需明确开启联网）",
                             value=False,
                             key="gen_use_vision",
                         )

@@ -1,5 +1,6 @@
 """第5周测试：本地 AI 分析与组内照片融合。"""
 
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,7 @@ from modules.face_landmark import detect_face_region, face_subregions
 from modules.face_mesh import detect_landmarks, is_available as ai_model_available
 from modules.group_composition import apply_lighting_transfer, compose_group
 from modules.local_blend import alpha_blend, elliptical_mask, load_image
-from modules.quality_check import check_result
+from modules.quality_check import _expression_coordination_score, check_result
 from modules.warp_utils import warp_mouth_region
 
 
@@ -60,7 +61,7 @@ class TestWeek5Composition(unittest.TestCase):
         image = np.full((200, 200, 3), 255, dtype=np.uint8)
         face = detect_face_region(image)
         # 纯色图检测不到人脸时，允许 center 或 mediapipe 未命中的降级结果
-        self.assertIn(face["source"], ("center", "skin", "mediapipe"))
+        self.assertIn(face["source"], ("center", "skin", "yunet", "mediapipe"))
         regions = face_subregions(face["box"])
         self.assertIn("eyes", regions)
         self.assertIn("mouth", regions)
@@ -130,6 +131,8 @@ class TestWeek5Composition(unittest.TestCase):
         self.assertGreater(bad_q["overall"], 0)
         self.assertIn("seam", bad_q)
         self.assertIn("passed", bad_q)
+        self.assertIn("expression", bad_q)
+        self.assertIn("expression_detail", bad_q)
 
     def test_compose_group_auto_fix(self):
         base = self._write_image("base.jpg", (120, 120, 120))
@@ -143,6 +146,68 @@ class TestWeek5Composition(unittest.TestCase):
         )
         self.assertIn("quality", result)
         self.assertIsInstance(result["fix_log"], list)
+
+
+    @staticmethod
+    def _mouth_points(openness, width, eye_height=4.0):
+        """构造只用于表情协调度单测的合成关键点（478 点结构同 MediaPipe）。"""
+        points = [(150.0, 150.0)] * 478
+        points[234] = (80.0, 150.0)
+        points[454] = (220.0, 150.0)
+        points[33], points[133] = (110.0, 120.0), (140.0, 120.0)
+        points[159] = (125.0, 120.0 - eye_height / 2)
+        points[145] = (125.0, 120.0 + eye_height / 2)
+        points[362], points[263] = (160.0, 120.0), (190.0, 120.0)
+        points[386] = (175.0, 120.0 - eye_height / 2)
+        points[374] = (175.0, 120.0 + eye_height / 2)
+        inner = (78, 191, 80, 81, 82, 13, 312, 311, 310, 415,
+                 308, 324, 318, 402, 317, 14, 87, 178, 88, 95)
+        outer = (61, 185, 40, 39, 37, 0, 267, 269, 270, 409,
+                 291, 375, 321, 405, 314, 17, 84, 181, 91, 146)
+        cx, cy = 150.0, 175.0
+        rx_in = width * 0.39
+        ry_in = max(0.2, openness * width / 2.0)
+        rx_out = width * 0.5
+        ry_out = max(4.0, ry_in + 4.0)
+        for k, idx in enumerate(inner):
+            angle = math.pi + 2 * math.pi * k / len(inner)
+            points[idx] = (cx + rx_in * math.cos(angle), cy + ry_in * math.sin(angle))
+        for k, idx in enumerate(outer):
+            angle = math.pi + 2 * math.pi * k / len(outer)
+            points[idx] = (cx + rx_out * math.cos(angle), cy + ry_out * math.sin(angle))
+        return points
+
+    def test_expression_coordination_rejects_dark_squeezed_mouth(self):
+        base = np.full((300, 300, 3), (140, 160, 190), dtype=np.uint8)
+        base_pts = self._mouth_points(0.0, 60)
+        bad = base.copy()
+        bad_pts = self._mouth_points(0.06, 66)
+        inner = np.array([bad_pts[i] for i in (
+            78, 191, 80, 81, 82, 13, 312, 311, 310, 415,
+            308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
+        )], dtype=np.int32)
+        cv2.fillPoly(bad, [inner], (45, 50, 55))
+        score, detail = _expression_coordination_score(
+            base, bad, base_lm={"points": base_pts}, result_lm={"points": bad_pts}
+        )
+        self.assertGreaterEqual(score, 40)
+        self.assertLess(detail["teeth_ratio"], 1.2)
+
+    def test_expression_coordination_accepts_bright_open_smile(self):
+        base = np.full((300, 300, 3), (140, 160, 190), dtype=np.uint8)
+        base_pts = self._mouth_points(0.0, 60)
+        good = base.copy()
+        good_pts = self._mouth_points(0.14, 72)
+        inner = np.array([good_pts[i] for i in (
+            78, 191, 80, 81, 82, 13, 312, 311, 310, 415,
+            308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
+        )], dtype=np.int32)
+        cv2.fillPoly(good, [inner], (238, 242, 246))
+        score, detail = _expression_coordination_score(
+            base, good, base_lm={"points": base_pts}, result_lm={"points": good_pts}
+        )
+        self.assertLess(score, 20)
+        self.assertGreater(detail["teeth_ratio"], 1.3)
 
     def test_lighting_transfer_changes_brightness(self):
         dark = np.full((60, 60, 3), 40, dtype=np.uint8)

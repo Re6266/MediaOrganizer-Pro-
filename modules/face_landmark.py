@@ -1,4 +1,4 @@
-"""人脸区域估计：优先使用本地级联模型，缺失时自动降级。
+"""人脸区域估计：优先使用 MediaPipe 关键点，备用 YuNet 检测器，缺失时自动降级。
 
 重要边界：
 本模块提供的是「人脸大致区域」估计，用于组内照片的局部对齐，
@@ -14,11 +14,52 @@ import cv2
 import numpy as np
 
 
+_YUNET_CACHE: dict[str, object] = {}
+
+
+def _try_yunet(image: np.ndarray) -> tuple[int, int, int, int] | None:
+    """用 OpenCV 内置的 YuNet（ONNX 模型）检测人脸。
+
+    OpenCV 5.x 移除了 CascadeClassifier，YuNet 作为 MediaPipe 不可用或未检出
+    人脸时的备用人脸检测；模型缺失或接口不可用时返回 None，继续走肤色/中心降级。
+    """
+    if not hasattr(cv2, "FaceDetectorYN"):
+        return None
+    model_path = None
+    for candidate in (
+        Path(__file__).resolve().parent.parent / "models" / "face_detection_yunet_2023mar.onnx",
+        Path("models/face_detection_yunet_2023mar.onnx"),
+    ):
+        if candidate.is_file():
+            model_path = candidate
+            break
+    if model_path is None:
+        return None
+    height, width = image.shape[:2]
+    if height < 20 or width < 20:
+        return None
+    key = str(model_path)
+    try:
+        detector = _YUNET_CACHE.get(key)
+        if detector is None:
+            detector = cv2.FaceDetectorYN.create(key, "", (width, height), 0.6, 0.3, 5000)
+            _YUNET_CACHE[key] = detector
+        detector.setInputSize((width, height))
+        _, faces = detector.detect(image)
+    except Exception:
+        return None
+    if faces is None or len(faces) == 0:
+        return None
+    best = max(faces, key=lambda row: float(row[2]) * float(row[3]))
+    x, y, bw, bh = (int(v) for v in best[:4])
+    return (max(0, x), max(0, y), min(width, x + bw), min(height, y + bh))
+
+
 def _try_cascade(image: np.ndarray) -> tuple[int, int, int, int] | None:
     """尝试用 OpenCV 级联模型检测人脸；没有模型文件或运行环境不支持则返回 None。
 
-    OpenCV 5.x 移除了 CascadeClassifier 接口，此时直接返回 None，
-    由 detect_face_region 继续走肤色启发式与中心区域降级。
+    仅作为旧版 OpenCV 的附加备用；OpenCV 5.x 移除了 CascadeClassifier 接口，
+    此时返回 None，由 _try_yunet 与肤色启发式接替。
     """
     if not hasattr(cv2, "CascadeClassifier"):
         return None
@@ -115,33 +156,11 @@ def _center_region(image: np.ndarray) -> tuple[int, int, int, int]:
     )
 
 
-def detect_face_region(image: np.ndarray) -> dict:
-    """估计人脸区域，返回 box 与来源标记。
-
-    优先级：MediaPipe 关键点（真 AI）→ 级联模型 → 肤色启发式 → 中心降级。
-    任一环节不可用都会自动回退，保证功能不中断。
-
-    返回：
-        {
-          "box": (x1, y1, x2, y2),
-          "source": "mediapipe" | "cascade" | "skin" | "center",
-          "confidence": "high" | "medium" | "low",
-          "landmarks": dict | None   # 仅 mediapipe 来源时非空
-        }
-    """
-    # 优先：本地 MediaPipe 真 AI 关键点
-    try:
-        from modules.face_mesh import detect_landmarks
-        landmarks = detect_landmarks(image)
-        if landmarks:
-            return {
-                "box": landmarks["face"],
-                "source": "mediapipe",
-                "confidence": "high",
-                "landmarks": landmarks,
-            }
-    except Exception:
-        pass
+def _fallback_face_region(image: np.ndarray) -> dict:
+    """MediaPipe 不可用或未检出人脸时的单脸降级：YuNet → 级联 → 肤色 → 中心。"""
+    box = _try_yunet(image)
+    if box:
+        return {"box": box, "source": "yunet", "confidence": "medium", "landmarks": None}
 
     box = _try_cascade(image)
     if box:
@@ -157,6 +176,55 @@ def detect_face_region(image: np.ndarray) -> dict:
         "confidence": "low",
         "landmarks": None,
     }
+
+
+def detect_faces(image: np.ndarray) -> list[dict]:
+    """检测照片中的人脸列表，按从左到右排序；至少返回一个降级结果。
+
+    优先返回 MediaPipe 检测到的全部人脸（最多 MAX_FACES 张），
+    用于合影场景下按位置逐人迁移表情；MediaPipe 不可用或未检出时
+    回退到旧的单脸估计（YuNet / 级联 / 肤色 / 中心），保证调用方总能拿到一张脸。
+    """
+    try:
+        from modules.face_mesh import detect_face_landmarks
+        regions = detect_face_landmarks(image)
+        if regions:
+            return [
+                {
+                    "box": region["face"],
+                    "source": "mediapipe",
+                    "confidence": "high",
+                    "landmarks": region,
+                }
+                for region in regions
+            ]
+    except Exception:
+        pass
+    return [_fallback_face_region(image)]
+
+
+def _box_area(face: dict) -> int:
+    x1, y1, x2, y2 = face["box"]
+    return max(0, x2 - x1) * max(0, y2 - y1)
+
+
+def detect_face_region(image: np.ndarray) -> dict:
+    """估计主脸区域，返回 box 与来源标记（多人合影时取面积最大的一张）。
+
+    优先级：MediaPipe 关键点（真 AI）→ YuNet 检测器 → 级联（旧版 OpenCV）→ 肤色启发式 → 中心降级。
+    任一环节不可用都会自动回退，保证功能不中断。
+    需要全部人脸时请使用 detect_faces()。
+
+    返回：
+        {
+          "box": (x1, y1, x2, y2),
+          "source": "mediapipe" | "yunet" | "cascade" | "skin" | "center",
+          "confidence": "high" | "medium" | "low",
+          "landmarks": dict | None   # 仅 mediapipe 来源时非空
+        }
+    """
+    faces = detect_faces(image)
+    return max(faces, key=_box_area)
 
 
 def face_subregions(box: tuple[int, int, int, int]) -> dict:

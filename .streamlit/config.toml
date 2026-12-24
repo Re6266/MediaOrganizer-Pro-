@@ -22,7 +22,7 @@ metricValueFontWeight = 800
 linkUnderline = false
 showWidgetBorder = false
 showSidebarBorder = false
-paddingTop = "0.2rem"
+paddingTop = "6rem"
 paddingBottom = "1.75rem"
 font = "sans serif"
 

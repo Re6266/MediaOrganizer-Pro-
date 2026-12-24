@@ -70,6 +70,10 @@ class IncrementalScanTests(unittest.TestCase):
         self.assertEqual(scanner.list_scan_runs(1)[0]["status"], "running")
         result = self.scan()
         self.assertEqual((result["success"], result["skipped"]), (1, 1))
+        runs = scanner.list_scan_runs(2)
+        self.assertEqual(runs[0]["status"], "completed")
+        self.assertEqual(runs[1]["status"], "aborted")
+        self.assertTrue(json.loads(runs[1]["summary"])["aborted"])
 
     def test_legacy_scan_and_forced_refresh_keep_existing_behavior(self):
         self.assertEqual(scanner.scan_folder(self.root)["success"], 1)
