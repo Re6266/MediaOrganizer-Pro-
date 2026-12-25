@@ -146,7 +146,7 @@ if (-not (Test-Path $RuntimeReadyFlag)) {
         }
 
         # 自检关键模块可正常导入
-        & $pyExe -c "import importlib.metadata, streamlit, PIL, cv2, numpy, mediapipe, requests, pymediainfo, webview; print('Runtime OK:', streamlit.__version__, importlib.metadata.version('pywebview'))"
+        & $pyExe -c "import importlib.metadata, streamlit, PIL, cv2, numpy, mediapipe, requests, pymediainfo, webview, send2trash; print('Runtime OK:', streamlit.__version__, importlib.metadata.version('pywebview'), importlib.metadata.version('Send2Trash'))"
         if ($LASTEXITCODE -ne 0) { throw "独立运行时依赖自检失败" }
     }
     finally {
@@ -229,7 +229,7 @@ foreach ($asset in $runtimeAssets) {
 $modelsSrc = Join-Path $RepoRoot "models"
 $modelsDst = Join-Path $AppDir "models"
 New-Item -ItemType Directory -Force -Path $modelsDst | Out-Null
-foreach ($m in @("face_landmarker.task", "selfie_multiclass_256x256.tflite")) {
+foreach ($m in @("face_landmarker.task", "selfie_multiclass_256x256.tflite", "face_detection_yunet_2023mar.onnx")) {
     $mPath = Join-Path $modelsSrc $m
     if (-not (Test-Path $mPath)) { throw "缺少基础模型：$mPath" }
     Copy-Item -Path $mPath -Destination (Join-Path $modelsDst $m) -Force

@@ -7,8 +7,8 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("MediaOrganizer-Pro")]
 [assembly: AssemblyDescription("MediaOrganizer-Pro Windows Desktop Client")]
 [assembly: AssemblyProduct("MediaOrganizer-Pro")]
-[assembly: AssemblyVersion("0.6.0.0")]
-[assembly: AssemblyFileVersion("0.6.0.0")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 internal static class Program
 {
